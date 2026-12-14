@@ -10,15 +10,22 @@ $tools = Join-Path $sdk 'build-tools/36.1.0'
 $android = Join-Path $sdk 'platforms/android-35/android.jar'
 $jdk = 'C:/Program Files/Android/Android Studio/jbr'
 $env:JAVA_HOME = $jdk
-$dist = Join-Path $PSScriptRoot '../ostavdesk/dist'
+$dist = Join-Path $PSScriptRoot '../web/dist'
 $build = Join-Path $PSScriptRoot 'build'
 $drawables = Join-Path $build 'res/drawable-nodpi'
 $classes = Join-Path $build 'classes'
 $dex = Join-Path $build 'dex'
-$apk = Join-Path $PSScriptRoot '../../outputs/OstavDesk-Android.apk'
+$apk = Join-Path $build 'OstavDesk-Android.apk'
 New-Item -ItemType Directory -Force -Path $drawables,$classes,$dex | Out-Null
-$htmlPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../outputs/OstavDesk.html')).Path
-$htmlBytes = [IO.File]::ReadAllBytes($htmlPath)
+$html = [IO.File]::ReadAllText((Join-Path $dist 'index.html'))
+$html = $html.Replace('<html lang="pl">', '<html lang="pl" data-preview>')
+$html = [regex]::Replace($html, '(?m)^\s*<link rel="(?:icon|apple-touch-icon|manifest)"[^>]+>\s*', "`n")
+$html = $html.Replace('<link rel="stylesheet" href="./style.css">', '<style>' + [IO.File]::ReadAllText((Join-Path $dist 'style.css')) + '</style>')
+foreach ($script in 'domain.js','app.js') {
+    $html = $html.Replace('<script defer src="./' + $script + '"></script>', '')
+    $html = $html.Replace('</body>', '<script>' + [IO.File]::ReadAllText((Join-Path $dist $script)) + '</script></body>')
+}
+$htmlBytes = [Text.Encoding]::UTF8.GetBytes($html)
 $encoded = [Convert]::ToBase64String($htmlBytes)
 $javaSource = Join-Path $build 'EmbeddedPage.java'
 $source = [System.Collections.Generic.List[string]]::new()
