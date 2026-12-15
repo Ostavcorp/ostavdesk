@@ -5,7 +5,7 @@
   const app = document.querySelector('#app');
   const modal = document.querySelector('#modal');
   const toast = document.querySelector('#toast');
-  const labels = { dashboard: 'Pulpit', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', team: 'Zespół', mine: 'Moje zlecenia' };
+  const labels = { dashboard: 'Pulpit', board: 'Dyspozytor', protocol: 'Protokół odbioru', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', team: 'Zespół', mine: 'Moje zlecenia' };
   const paths = {
     layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
     dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -14,6 +14,10 @@
     reports: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 13h8m-8 4h8"/>',
     clients: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h.01m6 0h.01M9 14h.01m6 0h.01m-4 7v-4h2v4"/>',
     team: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
+    board: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11m6-11v11"/>',
+    print: '<path d="M7 9V3h10v6M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3"/><rect x="7" y="14" width="10" height="7" rx="1"/>',
+    refresh: '<path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4m-4 5a8 8 0 0 0 14.9 3M20 20v-4h-4"/>',
+    sign: '<path d="M3 17c3-3 5-9 7-9s-1 9 2 9 3-4 5-4 2 3 4 3M3 21h18"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', chevron: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     tool: '<path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L4 17a2.1 2.1 0 0 0 3 3l5.4-5.4a4 4 0 0 0 5.3-5.3l-2.6 2.6-2-2 2.6-2.6Z"/>',
@@ -45,6 +49,7 @@
   const empty = (text, ico = 'orders') => `<div class="empty">${icon(ico, 27)}<p>${text}</p></div>`;
   const tel = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`;
   const map = (address) => `https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}`;
+  function monday(date) { const d = dt(date).getUTCDay(); return shift(date, -((d + 6) % 7)); }
   const byTime = (a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`);
 
   const prefs = {
@@ -58,6 +63,8 @@
   let month = selection.slice(0, 7);
   let filters = {};
   let reportsTab = 'review';
+  let boardStart = monday(today());
+  let tourStep = Number(prefs.get('tour', '-1'));
   let menu = false;
   let images = [];
   let toastTimer;
@@ -71,7 +78,7 @@
 
   function route() {
     const [page, encoded] = location.hash.slice(1).split('/');
-    const visible = staff() ? ['mine', 'calendar', 'reports', 'order'] : [...Object.keys(labels).filter((key) => key !== 'mine'), 'order', 'client', 'crew', 'person'];
+    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol'] : [...Object.keys(labels).filter((key) => key !== 'mine'), 'order', 'client', 'crew', 'person'];
     let id = '';
     try { id = decodeURIComponent(encoded ?? ''); } catch { /* An invalid URL produces an empty detail page. */ }
     return { page: visible.includes(page) ? page : (staff() ? 'mine' : 'dashboard'), id };
@@ -86,19 +93,19 @@
     images.forEach((url) => URL.revokeObjectURL(url));
     images = [];
     const { page, id } = route();
-    const active = { order: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
-    const links = staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'orders', 'calendar', 'reports', 'clients', 'team'];
+    const active = { order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
+    const links = staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'board', 'orders', 'calendar', 'reports', 'clients', 'team'];
     const name = staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
-    const views = { dashboard, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
-    app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''}">
+    const views = { dashboard, board, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
+    app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark">${icon('layers', 23)}</span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>OstavDesk</b><small>Panel firmy</small></span></div>
       <div class="nav-title">Nawigacja</div><nav aria-label="Menu główne">${links.map((key) => navItem(key, active)).join('')}</nav>
-      <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div></div></aside>
+      <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Aplikacja Android (APK)</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
-      <div class="top-actions"><span class="demo-label"><i></i> DEMO</span><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
-      <main id="content" tabindex="-1">${views[page](id)}</main></div></div>`;
+      <div class="top-actions"><button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
+      <main id="content" tabindex="-1">${views[page](id)}</main></div></div>${tourPanel()}`;
     document.title = `OstavDesk — ${labels[active]}`;
   }
 
@@ -252,12 +259,14 @@
     if (staff() && ['assigned','moved'].includes(o.status)) controls.push(button('Rozpocznij pracę', 'begin', 'play', 'primary', key));
     if (staff() && ['active','returned'].includes(o.status)) controls.push(button(o.report ? 'Uzupełnij raport' : 'Wypełnij raport', 'edit-report', 'reports', 'primary', key));
     if (canReview() && o.status === 'review') controls.push(button('Zwróć do poprawy','return-report','note','',key), button('Zaakceptuj raport','approve-report','check','primary',key));
+    if (o.report?.submittedAt) controls.push(`<a class="btn" href="${routeLink('protocol', o.id)}">${icon('print', 17)}<span>Protokół odbioru</span></a>`);
     const report = o.report;
     const reportPanel = report ? panel('Raport z wykonania', `<div class="panel-body report-detail">
       ${report.decision ? `<div class="callout ${o.status === 'returned' ? 'rose' : 'teal'}">${icon(o.status === 'returned' ? 'alert' : 'check', 19)}<div><b>${o.status === 'returned' ? 'Powód zwrotu' : 'Uwagi kierownika'}</b><p>${esc(report.decision)}</p></div></div>` : ''}
       <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p><h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
       ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
       <div class="photo-pair"><div><h3>Przed pracą</h3>${gallery(report.before)}</div><div><h3>Po pracy</h3>${gallery(report.after)}</div></div>
+      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${esc(report.signature.name)} · ${stamp(report.signature.at)}</span></div>` : ''}
       ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`) : '';
     return `<div class="back">${actionLink(staff() ? 'Moje zlecenia' : 'Wszystkie zlecenia', staff() ? 'mine' : 'orders')}</div>
       <div class="detail-label">${code(o)} ${typeTag(o.type)} ${badge(o.status)}</div>${heading(esc(o.title), '', controls.join(''))}
@@ -265,6 +274,83 @@
       ${panel('Komentarze i zdjęcia', `<div class="panel-body"><div class="comment-list">${o.comments.map((item) => `<article><div><b>${esc(item.by)}</b><small>${stamp(item.at)}</small></div><p class="preserve">${esc(item.text)}</p></article>`).join('') || '<p class="muted">Brak komentarzy.</p>'}</div><h3>Zdjęcia zlecenia</h3>${gallery(o.photos)}</div>`, button('Dodaj', 'comment', 'plus', '', key))}</div>
       <div class="stack">${panel('Szczegóły zlecenia', `<div class="panel-body details-list"><div>${icon('clients', 19)}<div><small>Klient i obiekt</small><b>${staff() ? esc(client.name) : actionLink(esc(client.name), 'client', client.id)}</b><span>${esc(site.name)}</span></div></div><div>${icon('pin', 19)}<div><small>Adres</small><span>${esc(site.address)}</span></div></div><div>${icon('calendar', 19)}<div><small>Termin</small><b>${longDate(o.date)}, ${esc(o.start)}</b></div></div><div>${icon('team', 19)}<div><small>Wykonawca</small><b>${esc(assignee?.name ?? 'Bez przydziału')}</b></div></div><div class="contact-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Otwórz mapę</a><a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}${esc(o.phone)}</a></div></div>`)}
       ${panel('Historia zmian', `<ol class="timeline">${[...o.history].reverse().map((entry) => `<li><b>${esc(entry.label)}</b><small>${esc(entry.by)} · ${stamp(entry.at)}</small>${entry.detail ? `<p>${esc(entry.detail)}</p>` : ''}</li>`).join('')}</ol>`)}</div></div>`;
+  }
+
+  function board() {
+    const days = Array.from({ length: 6 }, (_, i) => shift(boardStart, i));
+    const plannable = (o) => ['new', 'assigned', 'moved'].includes(o.status);
+    const open = state.orders.filter((o) => o.status !== 'closed');
+    const backlog = open.filter((o) => !o.assignment).sort(byTime);
+    const rows = [...state.teams.map((t) => ({ key: `team:${t.id}`, name: t.name, sub: t.specialty, color: t.color, match: (o) => o.assignment === `team:${t.id}` })),
+      { key: '', name: 'Pracownicy', sub: 'Zlecenia indywidualne', color: 'purple', match: (o) => o.assignment.startsWith('person:'), solo: true }];
+    const card = (o) => `<button type="button" class="board-card ${o.type} ${o.status}" data-act="plan" data-key="${esc(o.id)}" ${plannable(o) ? `draggable="true" data-drag="${esc(o.id)}"` : ''}><span class="board-time">${esc(o.start)} · ${code(o)}</span><b>${esc(o.title)}</b><small>${esc(clientFor(state, o)?.name)}${o.assignment.startsWith('person:') ? ` · ${esc(assigneeFor(state, o.assignment)?.name)}` : ''}</small>${badge(o.status)}</button>`;
+    const head = days.map((d) => `<div class="board-day ${d === today() ? 'today' : ''}"><b>${format(d, { weekday: 'short' })}</b><span>${shortDate(d)}</span></div>`).join('');
+    const body = rows.map((r) => `<div class="board-crew">${avatar(r.name.replace('Ekipa ', ''), r.color)}<div><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></div></div>${days.map((d) => {
+      const list = open.filter((o) => r.match(o) && o.date === d).sort(byTime);
+      return `<div class="board-cell ${d === today() ? 'today' : ''}" ${r.solo ? '' : `data-drop="${r.key}" data-date="${d}"`}>${list.map(card).join('')}${r.solo ? '' : `<button type="button" class="board-add" data-act="new-order" data-assign="${r.key}" data-date="${d}" aria-label="Nowe zlecenie: ${esc(r.name)}, ${longDate(d)}">${icon('plus', 15)}</button>`}${list.length > 2 ? `<span class="board-load">${list.length} zlec.</span>` : ''}</div>`;
+    }).join('')}`).join('');
+    return `${heading('Dyspozytor', 'Plan tygodnia ekip. Przeciągnij zlecenie na ekipę i dzień albo dotknij karty, aby je zaplanować.', `${button('', 'board-week', 'left', 'icon-only', 'data-offset="-7" aria-label="Poprzedni tydzień"')}${button('Ten tydzień', 'board-week', 'calendar', '', 'data-offset="0"')}${button('', 'board-week', 'chevron', 'icon-only', 'data-offset="7" aria-label="Następny tydzień"')}${newOrder()}`)}
+      <div class="board-layout"><section class="panel backlog" data-drop="" data-date=""><div class="panel-head"><div><h2>Do zaplanowania</h2><p>Zlecenia bez ekipy</p></div><b class="nav-count dark">${backlog.length}</b></div><div class="backlog-list">${backlog.map(card).join('') || empty('Wszystko zaplanowane.', 'check')}</div></section>
+      <section class="panel board-wrap"><div class="board-scroll"><div class="board-grid"><div class="board-corner">${format(boardStart, { month: 'long', year: 'numeric' })}</div>${head}${body}</div></div></section></div>`;
+  }
+
+  function planForm(order) {
+    const plannable = ['new', 'assigned', 'moved'].includes(order.status);
+    const teamOptions = `${option('', 'Do zaplanowania (bez ekipy)', order.assignment)}<optgroup label="Ekipy">${state.teams.map((t) => option(`team:${t.id}`, t.name, order.assignment)).join('')}</optgroup><optgroup label="Pracownicy">${state.people.map((p) => option(`person:${p.id}`, p.name, order.assignment)).join('')}</optgroup>`;
+    dialog(`${code(order)} · ${esc(order.title)}`, `<div class="detail-label">${typeTag(order.type)} ${badge(order.status)}</div><p>${esc(clientFor(state, order)?.name)} — ${esc(siteFor(state, order)?.address)}</p>
+      ${plannable ? `<div class="form-grid">${field('Ekipa / wykonawca', select('assignment', 'Wykonawca', teamOptions))}${field('Dzień', input('date', order.date, 'date', 'required'))}</div>` : '<p class="muted">Zlecenie jest w realizacji lub po raporcie — termin nie podlega zmianie.</p>'}
+      <a class="text-link" href="${routeLink('order', order.id)}">Otwórz pełne zlecenie</a>`,
+      plannable ? submitButton('Zapisz plan') : '', plannable ? async (data) => {
+        state = await repository.write((db) => actions.plan(db, order.id, data.get('assignment'), data.get('date'), actor()));
+        notify('Zaktualizowano plan ekip.');
+      } : null);
+  }
+
+  function protocolView(id) {
+    const o = viewOrders().find((item) => item.id === id);
+    if (!o?.report?.submittedAt) return empty('Protokół jest dostępny po wysłaniu raportu.', 'reports');
+    const r = o.report, client = clientFor(state, o), site = siteFor(state, o), owner = assigneeFor(state, o.assignment);
+    const accepted = [...o.history].reverse().find((h) => h.label.startsWith('Zaakceptowano'));
+    return `<div class="back no-print">${actionLink('Wróć do zlecenia', 'order', o.id)}</div>
+      <div class="heading-tools no-print protocol-tools">${button('Drukuj / zapisz PDF', 'print', 'print', 'primary')}</div>
+      <article class="protocol panel"><header><div class="brand-print"><span class="brand-mark">${icon('layers', 20)}</span><strong>OstavDesk</strong></div><div><h1>Protokół odbioru prac</h1><p>Nr ${code(o)}-P · ${longDate(o.date)}</p></div></header>
+      <dl class="protocol-grid"><div><dt>Zleceniodawca</dt><dd>${esc(client.name)}<br>${esc(client.phone)}</dd></div><div><dt>Obiekt</dt><dd>${esc(site.name)}<br>${esc(site.address)}</dd></div><div><dt>Rodzaj prac</dt><dd>${types[o.type]} — ${esc(o.title)}</dd></div><div><dt>Wykonawca</dt><dd>${esc(owner?.name ?? '—')}</dd></div></dl>
+      <h3>Zakres zlecenia</h3><p class="preserve">${esc(o.description)}</p>
+      <h3>Wykonane prace</h3><p class="preserve">${esc(r.work)}</p>
+      <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((c) => `<li>${r.checks.includes(c) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(c)}</li>`).join('')}</ul>
+      ${r.notes ? `<h3>Uwagi</h3><p class="preserve">${esc(r.notes)}</p>` : ''}
+      ${r.after.length ? `<h3>Dokumentacja zdjęciowa</h3>${gallery(r.after)}` : ''}
+      <div class="protocol-sign"><div><span class="sign-box">${r.signature ? `<img src="${esc(r.signature.image)}" alt="Podpis">` : ''}</span><small>Podpis zleceniodawcy${r.signature ? `: ${esc(r.signature.name)}, ${stamp(r.signature.at)}` : ''}</small></div>
+      <div><span class="sign-box accept">${accepted ? `${icon('check', 22)} Zaakceptowano` : 'Oczekuje na weryfikację'}</span><small>${accepted ? `${esc(accepted.by)}, ${stamp(accepted.at)}` : 'Kierownik'}</small></div></div>
+      <footer>Dokument wygenerowany w OstavDesk (wersja demonstracyjna).</footer></article>`;
+  }
+
+  const tour = [
+    ['manager', 'dashboard', 'Panel kierownika', 'Na starcie widzisz liczby dnia: nowe zlecenia, prace na dziś, prace w toku i raporty do sprawdzenia. Poniżej najbliższe wizyty i sprawy wymagające uwagi.'],
+    ['manager', 'board', 'Dyspozytor ekip', 'Plan tygodnia: wiersze to ekipy, kolumny to dni. Przeciągnij kartę z listy „Do zaplanowania” na ekipę i dzień. Na telefonie dotknij karty i wybierz ekipę.'],
+    ['office', 'orders', 'Biuro tworzy zlecenie', 'Biuro wpisuje klienta, obiekt, termin i opis prac, a następnie przydziela ekipę. Kliknij „Nowe zlecenie”, aby spróbować.'],
+    ['employee', 'mine', 'Ekipa w terenie', 'Lider ekipy widzi tylko swoje zlecenia: adres z mapą, telefon do klienta i przycisk „Rozpocznij pracę”. Otwórz „Montaż klimatyzacji” i rozpocznij.'],
+    ['employee', 'mine', 'Raport ze zdjęciami i podpisem', 'Po pracy: „Wypełnij raport” — opis, etapy, zdjęcia przed i po oraz podpis klienta palcem na ekranie. Potem „Wyślij do weryfikacji”.'],
+    ['manager', 'reports', 'Kierownik weryfikuje', 'Raport trafia do kierownika. Może go zaakceptować albo zwrócić do poprawy z komentarzem — ekipa od razu widzi powód.'],
+    ['manager', 'clients', 'Protokół i historia', 'Zaakceptowane zlecenie ma gotowy protokół odbioru do druku lub PDF, a cała historia zostaje przy kliencie i obiekcie.'],
+  ];
+  function tourPanel() {
+    if (tourStep < 0 || !tour[tourStep]) return '';
+    const [, , title, text] = tour[tourStep];
+    return `<aside class="tour" aria-label="Przewodnik demo"><div class="tour-head"><span>Krok ${tourStep + 1} z ${tour.length}</span><button class="icon-btn" type="button" data-act="tour-close" aria-label="Zamknij przewodnik">${icon('x', 17)}</button></div><h2>${title}</h2><p>${text}</p><div class="tour-progress"><i style="width:${(tourStep + 1) / tour.length * 100}%"></i></div><div class="tour-nav">${tourStep ? button('Wstecz', 'tour-go', 'left', '', `data-offset="-1"`) : ''}${tourStep < tour.length - 1 ? button('Dalej', 'tour-go', 'chevron', 'primary', `data-offset="1"`) : button('Zakończ', 'tour-close', 'check', 'primary')}</div></aside>`;
+  }
+  function goTour(step) {
+    tourStep = step;
+    prefs.set('tour', String(step));
+    const [nextRole, page] = tour[step];
+    role = nextRole; prefs.set('role', role);
+    if (role === 'employee') { employee = 'p1'; prefs.set('employee', employee); }
+    if (page === 'reports') reportsTab = 'review';
+    if (location.hash === `#${page}`) render(); else location.hash = `#${page}`;
+  }
+  function printPage() {
+    if (window.OstavAndroid?.print) window.OstavAndroid.print(document.title);
+    else window.print();
   }
 
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
@@ -279,14 +365,14 @@
     modal.showModal();
   }
 
-  function orderForm(order, clientId = '') {
+  function orderForm(order, clientId = '', presetAssign, presetDate) {
     const c = state.clients.find((item) => item.id === (order?.clientId ?? clientId)) ?? state.clients[0];
     const key = order?.id;
     dialog(order ? 'Edytuj zlecenie' : 'Nowe zlecenie', `
       ${field('Nazwa zlecenia', input('title', order?.title, 'text', 'required maxlength="100" placeholder="np. Montaż klimatyzacji"'))}
       <div class="form-grid">${field('Klient', select('clientId','Klient',state.clients.map((item) => option(item.id,item.name,c.id)).join(''),true))}${field('Obiekt', select('siteId','Obiekt',c.sites.map((s) => option(s.id,`${s.name} — ${s.address}`,order?.siteId)).join(''),true))}</div>
       <div class="form-grid">${field('Typ zlecenia', select('type','Typ zlecenia',opts(types,order?.type),true))}${field('Telefon kontaktowy', input('phone', order?.phone ?? c.phone,'tel','required maxlength="40"'))}</div>
-      <div class="form-grid time-fields">${field('Data',input('date',order?.date ?? today(),'date','required'))}${field('Godzina',input('start',order?.start ?? '09:00','time','required'))}${field('Wykonawca',select('assignment','Wykonawca',assignOptions(order?.assignment)))}</div>
+      <div class="form-grid time-fields">${field('Data',input('date',order?.date ?? presetDate ?? today(),'date','required'))}${field('Godzina',input('start',order?.start ?? '09:00','time','required'))}${field('Wykonawca',select('assignment','Wykonawca',assignOptions(order?.assignment ?? presetAssign)))}</div>
       ${field('Opis prac',area('description',order?.description,'required maxlength="4000"'))}${field('Zdjęcia zlecenia',file('photos'))}`,
       submitButton(order ? 'Zapisz zmiany' : 'Utwórz zlecenie'), async (data) => {
         const photos = await readPhotos(data, 'photos');
@@ -312,15 +398,33 @@
       ${field('Opis wykonanych prac', area('work', report?.work, 'maxlength="5000"'))}
       <fieldset><legend>Etapy prac</legend>${checklists[order.type].map((check) => `<label class="checkbox"><input name="checks" type="checkbox" value="${esc(check)}" ${report?.checks.includes(check) ? 'checked' : ''}>${esc(check)}</label>`).join('')}</fieldset>
       ${field('Uwagi i wykryte problemy', area('notes', report?.notes, 'maxlength="3000"'))}
-      <div class="form-grid">${field(`Zdjęcia przed pracą${report?.before.length ? ` · zapisane: ${report.before.length}` : ''}`,file('before'))}${field(`Zdjęcia po pracy${report?.after.length ? ` · zapisane: ${report.after.length}` : ''}`,file('after'))}</div>`,
+      <div class="form-grid">${field(`Zdjęcia przed pracą${report?.before.length ? ` · zapisane: ${report.before.length}` : ''}`,file('before'))}${field(`Zdjęcia po pracy${report?.after.length ? ` · zapisane: ${report.after.length}` : ''}`,file('after'))}</div>
+      <fieldset class="signature"><legend>Podpis klienta (odbiór prac)</legend>${report?.signature ? `<p class="muted">Zapisany podpis: ${esc(report.signature.name)}. Narysuj nowy, aby go zastąpić.</p>` : ''}
+      <canvas id="signature-pad" width="600" height="190" aria-label="Pole podpisu klienta"></canvas><div class="signature-tools">${input('signer', report?.signature?.name ?? '', 'text', 'maxlength="100" placeholder="Imię i nazwisko klienta" aria-label="Imię i nazwisko podpisującego"')}${button('Wyczyść', 'clear-signature', 'x')}</div></fieldset>`,
       `${submitButton('Zapisz szkic', '', 'draft')}${submitButton('Wyślij do weryfikacji', 'primary', 'send')}`, async (data, command) => {
-        const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks') };
+        const pad = document.querySelector('#signature-pad');
+        const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks'), signature: pad?.dataset.signed ? { name: data.get('signer'), image: pad.toDataURL('image/png') } : null };
         const send = command === 'send';
         if (send && !String(fields.work).trim()) throw new Error('Opisz wykonane prace przed wysłaniem raportu.');
         const [before, after] = await Promise.all(['before','after'].map((name) => readPhotos(data, name)));
         state = await repository.write((db) => actions.saveReport(db, order.id, fields, { before, after }, send, employee, actor()));
         notify(send ? 'Wysłano raport do weryfikacji.' : 'Zapisano szkic raportu.');
       }, true);
+    setupSignature();
+  }
+
+  function setupSignature() {
+    const pad = document.querySelector('#signature-pad');
+    if (!pad) return;
+    const ctx = pad.getContext('2d');
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#13294b';
+    let drawing = false;
+    const point = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
+    pad.addEventListener('pointerdown', (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e)); e.preventDefault(); });
+    pad.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...point(e)); ctx.stroke(); pad.dataset.signed = '1'; e.preventDefault(); });
+    const stop = () => { drawing = false; };
+    pad.addEventListener('pointerup', stop);
+    pad.addEventListener('pointercancel', stop);
   }
 
   async function readPhotos(data, name) {
@@ -384,7 +488,7 @@
     },
     'new-client'() { if (canManage()) clientForm(); },
     'new-site'(el) { if (canManage()) clientForm(state.clients.find((c) => c.id === el.dataset.key)); },
-    'new-order'(el) { if (canManage()) orderForm(null, el.dataset.client); },
+    'new-order'(el) { if (canManage()) orderForm(null, el.dataset.client, el.dataset.assign, el.dataset.date); },
     'edit-order'(el, order) { if (canManage() && order) orderForm(order); },
     'move-order'(el, order) {
       if (!canManage() || !order) return;
@@ -419,6 +523,21 @@
     photo(el) {
       const source = images[Number(el.dataset.key)];
       if (source) dialog(esc(el.dataset.name), `<img class="lightbox" src="${source}" alt="${esc(el.dataset.name)}">`, '', null, true);
+    },
+    plan(el, order) { const o = state.orders.find((item) => item.id === el.dataset.key); if (o) planForm(o); },
+    'board-week'(el) { const off = Number(el.dataset.offset); boardStart = off ? shift(boardStart, off) : monday(today()); render(); },
+    print() { printPage(); },
+    'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
+    'tour-start'() { menu = false; goTour(0); },
+    'tour-go'(el) { goTour(Math.max(0, Math.min(tour.length - 1, tourStep + Number(el.dataset.offset)))); },
+    'tour-close'() { tourStep = -1; prefs.set('tour', '-1'); try { localStorage.setItem('ostav-tour-seen', '1'); } catch { /* optional */ } render(); },
+    'reset-demo'() {
+      dialog('Resetuj dane demo', '<p>Wszystkie zmiany w tej przeglądarce zostaną usunięte, a przykładowe zlecenia, klienci i raporty wrócą do stanu początkowego.</p>', submitButton('Resetuj dane'), async () => {
+        state = await repository.write((db) => actions.resetDemo(db));
+        menu = false;
+        location.hash = '#dashboard';
+        notify('Przywrócono dane demonstracyjne.');
+      });
     },
     close() { if (modal.open && !activeModal?.busy) modal.close(); },
   };
@@ -486,6 +605,31 @@
     activeModal = null;
     if (deferredRefresh) { deferredRefresh = false; render(); }
   });
+  document.addEventListener('dragstart', (event) => {
+    const card = event.target.closest?.('[data-drag]');
+    if (card) { event.dataTransfer.setData('text/plain', card.dataset.drag); event.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); }
+  });
+  document.addEventListener('dragend', () => document.querySelectorAll('.dragging, .drop-over').forEach((el) => el.classList.remove('dragging', 'drop-over')));
+  document.addEventListener('dragover', (event) => {
+    const zone = event.target.closest?.('[data-drop]');
+    if (!zone) return;
+    event.preventDefault();
+    document.querySelectorAll('.drop-over').forEach((el) => el !== zone && el.classList.remove('drop-over'));
+    zone.classList.add('drop-over');
+  });
+  document.addEventListener('drop', async (event) => {
+    const zone = event.target.closest?.('[data-drop]');
+    const id = event.dataTransfer?.getData('text/plain');
+    if (!zone || !id) return;
+    event.preventDefault();
+    const order = state.orders.find((o) => o.id === id);
+    if (!order) return;
+    try {
+      state = await repository.write((db) => actions.plan(db, id, zone.dataset.drop, zone.dataset.date || order.date, actor()));
+      render();
+      notify(zone.dataset.drop ? 'Przydzielono ekipę i termin.' : 'Przeniesiono do planowania.');
+    } catch (error) { notify(error.message); render(); }
+  });
   window.addEventListener('hashchange', () => {
     if (!state) return;
     menu = false;
@@ -497,6 +641,9 @@
   repository.read().then((data) => {
     state = data;
     if (!personFor(state, employee)) employee = state.people[0].id;
+    let seen = true;
+    try { seen = Boolean(localStorage.getItem('ostav-tour-seen')); } catch { /* optional */ }
+    if (!seen && tourStep < 0 && !location.hash) { tourStep = 0; prefs.set('tour', '0'); role = 'manager'; prefs.set('role', role); }
     render();
     if ('serviceWorker' in navigator && location.protocol !== 'file:' && !document.documentElement.hasAttribute('data-preview')) {
       navigator.serviceWorker.register('./sw.js').catch(() => { /* Core functionality remains available online. */ });
