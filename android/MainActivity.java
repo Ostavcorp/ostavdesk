@@ -1,6 +1,18 @@
 package com.ostavcorp.ostavdesk;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.os.Environment;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import org.json.JSONObject;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -24,6 +36,10 @@ public final class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String APP_HOME = "https://" + APP_HOST + "/index.html";
     private static final int PICK_PHOTOS = 1;
+
+    private static final String RELEASES = "https://api.github.com/repos/Ostavcorp/ostavdesk/releases/latest";
+    private static final String APK_URL = "https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk";
+    private boolean updateOffered;
 
     private WebView web;
     private ValueCallback<Uri[]> photoResult;
@@ -78,6 +94,75 @@ public final class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         web.loadDataWithBaseURL(APP_HOME, EmbeddedPage.html(), "text/html", null, APP_HOME);
+        checkForUpdate();
+    }
+
+    /** Compares the newest GitHub release (tag ending in -BUILD) with this app's versionCode. */
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection http = (HttpURLConnection) new URL(RELEASES).openConnection();
+                http.setConnectTimeout(8000);
+                http.setReadTimeout(8000);
+                http.setRequestProperty("Accept", "application/vnd.github+json");
+                if (http.getResponseCode() != 200) return;
+                InputStream in = http.getInputStream();
+                ByteArrayOutputStream body = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                for (int n; (n = in.read(buffer)) > 0; ) body.write(buffer, 0, n);
+                in.close();
+                String tag = new JSONObject(body.toString("UTF-8")).optString("tag_name", "");
+                int dash = tag.lastIndexOf('-');
+                if (dash < 0) return;
+                final long latest = Long.parseLong(tag.substring(dash + 1));
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                long current = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+                if (latest > current) runOnUiThread(() -> offerUpdate(tag));
+            } catch (Exception ignored) {
+                // Offline or rate-limited: the app keeps working; the check runs again on next start.
+            }
+        }).start();
+    }
+
+    private void offerUpdate(String tag) {
+        if (updateOffered || isFinishing()) return;
+        updateOffered = true;
+        new AlertDialog.Builder(this)
+            .setTitle("Nowa wersja OstavDesk")
+            .setMessage("Dostępna jest aktualizacja (" + tag + "). Pobrać i zainstalować teraz?")
+            .setPositiveButton("Aktualizuj", (dialog, which) -> downloadUpdate())
+            .setNegativeButton("Później", null)
+            .show();
+    }
+
+    private void downloadUpdate() {
+        try {
+            final DownloadManager downloads = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(APK_URL))
+                .setTitle("OstavDesk — aktualizacja")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "OstavDesk-update-" + System.currentTimeMillis() + ".apk");
+            final long id = downloads.enqueue(request);
+            Toast.makeText(this, "Pobieranie aktualizacji…", Toast.LENGTH_SHORT).show();
+            BroadcastReceiver done = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                    try { unregisterReceiver(this); } catch (Exception ignored) { }
+                    Uri apk = downloads.getUriForDownloadedFile(id);
+                    if (apk == null) { openExternal(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))); return; }
+                    Intent install = new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(apk, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    openExternal(install);
+                }
+            };
+            IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(done, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(done, filter);
+        } catch (Exception error) {
+            openExternal(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL)));
+        }
     }
 
     /** Lets the embedded page print a protocol or save it as PDF through Android's print dialog. */
