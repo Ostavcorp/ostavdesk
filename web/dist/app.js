@@ -101,11 +101,12 @@
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark">${icon('layers', 23)}</span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>OstavDesk</b><small>Panel firmy</small></span></div>
       <div class="nav-title">Nawigacja</div><nav aria-label="Menu główne">${links.map((key) => navItem(key, active)).join('')}</nav>
-      <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Aplikacja Android (APK)</span></a></div></aside>
+      <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
       <div class="top-actions"><button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
-      <main id="content" tabindex="-1">${views[page](id)}</main></div></div>${tourPanel()}`;
+      <main id="content" tabindex="-1">${views[page](id)}</main></div>
+      <nav class="tabbar" aria-label="Szybka nawigacja">${(staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'board', 'orders', 'reports']).map((key) => `<a href="${routeLink(key)}" class="${key === active ? 'selected' : ''}">${icon(key === 'mine' ? 'brief' : key, 21)}<span>${labels[key]}</span></a>`).join('')}<button type="button" data-act="menu">${icon('menu', 21)}<span>Więcej</span></button></nav></div>${tourPanel()}`;
     document.title = `OstavDesk — ${labels[active]}`;
   }
 
@@ -144,7 +145,17 @@
       ...returned.map((o) => [o, 'Raport zwrócony do poprawy', 'alert', 'rose']),
       ...(firstNew ? [[firstNew, 'Brak przydzielonego wykonawcy', 'team', 'blue']] : []),
     ];
-    return `${heading('Panel operacyjny', 'Zlecenia, harmonogram ekip i raporty do sprawdzenia.', `<span class="date-pill">${icon('calendar', 17)}${longDate(date)}</span>${newOrder()}`)}
+    const todays = state.orders.filter((o) => o.date === date).sort(byTime);
+    const hour = Number(new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: 'numeric', hour12: false }).format(new Date()));
+    const hello = hour < 12 ? 'Dzień dobry' : hour < 18 ? 'Miłego popołudnia' : 'Dobry wieczór';
+    const crewToday = state.teams.map((t) => {
+      const mine = todays.filter((o) => o.assignment === `team:${t.id}`);
+      const done = mine.filter((o) => ['review', 'closed'].includes(o.status)).length;
+      const now = mine.find((o) => o.status === 'active') ?? mine.find((o) => !['review', 'closed'].includes(o.status));
+      return `<a class="hero-crew" href="${routeLink('crew', t.id)}">${avatar(t.name.replace('Ekipa ', ''), t.color)}<span><b>${esc(t.name)}</b><small>${now ? `${esc(now.start)} · ${esc(now.title)}` : 'Brak zleceń na dziś'}</small><i class="bar"><i style="width:${mine.length ? done / mine.length * 100 : 0}%"></i></i></span><em>${done}/${mine.length}</em></a>`;
+    }).join('');
+    return `<section class="hero"><div class="hero-copy"><span class="hero-date">${icon('calendar', 16)}${longDate(date)}</span><h1>${hello}, ${role === 'office' ? 'Biuro' : 'Ewa'}</h1><p>Dziś <b>${todays.length}</b> zleceń · <b>${stats[2][4].length}</b> w realizacji · <b>${pending.length}</b> raportów czeka na Ciebie.</p><div class="hero-actions">${newOrder()}<a class="btn ghost" href="#board">${icon('board', 17)}<span>Plan ekip</span></a></div></div>
+      <div class="hero-panel"><div class="hero-panel-head"><b>Ekipy dziś</b><small>wykonane / zaplanowane</small></div>${crewToday}</div></section>
       <div class="metrics">${stats.map(([label, key, symbol, tone, list]) => `<button class="metric" data-act="metric" data-key="${key}"><span class="metric-top"><span class="tile ${tone}">${icon(symbol, 21)}</span>${icon('chevron', 17)}</span><strong>${list.length}</strong><span>${label}</span></button>`).join('')}</div>
       <div class="dashboard-grid"><div>${panel('Najbliższe zlecenia', orderTable(upcoming, true), actionLink('Wszystkie zlecenia', 'orders'), 'Harmonogram od dzisiaj')}</div>
       <div class="side-panels">${panel('Wymaga uwagi', notices.length ? `<div class="notices">${notices.slice(0, 4).map(([o, label, ico, tone]) => `<a class="notice" href="${routeLink('order', o.id)}"><span class="tile ${tone}">${icon(ico, 17)}</span><span><b>${label}</b><small>${code(o)} · ${esc(o.title)}</small></span>${icon('chevron', 15)}</a>`).join('')}</div>` : empty('Nie ma spraw wymagających uwagi.'), '', `${notices.length} ${notices.length === 1 ? 'pozycja' : 'pozycje'}`)}
@@ -180,7 +191,7 @@
     if (!list.length) return empty('Brak zleceń w tym widoku.');
     return `<div class="card-grid jobs">${list.map((o) => {
       const site = siteFor(state, o);
-      return `<article class="panel job-card"><div class="job-card-top">${typeTag(o.type)}${badge(o.status)}</div><p class="muted job-number">${code(o)} · ${shortDate(o.date)} · ${esc(o.start)}</p><h2><a href="${routeLink('order', o.id)}">${esc(o.title)}</a></h2><p class="job-address">${icon('pin', 17)}${esc(site.address)}</p><div class="job-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Mapa</a><a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}Zadzwoń</a><a class="btn primary" href="${routeLink('order', o.id)}">Otwórz</a></div></article>`;
+      return `<article class="panel job-card ${o.type}"><div class="job-card-top">${typeTag(o.type)}${badge(o.status)}</div><p class="muted job-number">${code(o)} · ${shortDate(o.date)} · ${esc(o.start)}</p><h2><a href="${routeLink('order', o.id)}">${esc(o.title)}</a></h2><p class="job-address">${icon('pin', 17)}${esc(site.address)}</p><div class="job-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Mapa</a><a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}Zadzwoń</a><a class="btn primary" href="${routeLink('order', o.id)}">Otwórz</a></div></article>`;
     }).join('')}</div>`;
   }
   function mine() {
