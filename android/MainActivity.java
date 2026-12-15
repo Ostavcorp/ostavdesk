@@ -9,6 +9,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -71,9 +74,21 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new PrintBridge(), "OstavAndroid");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         web.loadDataWithBaseURL(APP_HOME, EmbeddedPage.html(), "text/html", null, APP_HOME);
+    }
+
+    /** Lets the embedded page print a protocol or save it as PDF through Android's print dialog. */
+    public final class PrintBridge {
+        @JavascriptInterface public void print(final String title) {
+            runOnUiThread(() -> {
+                PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);
+                String name = title == null || title.isEmpty() ? "OstavDesk" : title;
+                manager.print(name, web.createPrintDocumentAdapter(name), new PrintAttributes.Builder().build());
+            });
+        }
     }
 
     private static boolean isApp(Uri url) {

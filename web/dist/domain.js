@@ -28,6 +28,7 @@
   const fail = (message) => { throw new Error(message); };
   const clean = (value) => String(value ?? '').trim();
 
+  const SCHEMA = 2;
   function seed() {
     const names = ['Piotr Nowak', 'Marek Lis', 'Kamil Wójcik', 'Anna Kowal', 'Michał Król', 'Tomasz Zając', 'Julia Wrona', 'Jakub Mazur', 'Paweł Sikora', 'Marta Wilk', 'Adam Leśniak', 'Ola Bednarek', 'Filip Górecki', 'Karol Urban', 'Ewa Sowa'];
     const teams = [
@@ -65,6 +66,12 @@
       [1040, 'Uruchomienie pompy ciepła', 5, 'installation', 'active', 1, '11:30', 'team:m2', 'Pierwsze uruchomienie oraz instruktaż dla właściciela.'],
       [1039, 'Diagnostyka układu', 3, 'repair', 'review', -2, '08:00', 'person:p3', 'Sprawdzenie przyczyny wahań temperatury.'],
       [1038, 'Ocena miejsca montażu', 1, 'other', 'new', 3, '14:00', '', 'Ocena dostępu i możliwości montażu jednostki przy tarasie.'],
+      [1049, 'Montaż rekuperatora', 3, 'installation', 'assigned', 2, '08:00', 'team:m1', 'Montaż centrali rekuperacyjnej i kanałów w pomieszczeniu technicznym.'],
+      [1050, 'Przegląd klimatyzacji', 0, 'inspection', 'assigned', 3, '09:30', 'team:s1', 'Coroczny przegląd czterech jednostek wewnętrznych.'],
+      [1051, 'Modernizacja kotłowni', 2, 'installation', 'assigned', 0, '07:30', 'team:m2', 'Wymiana rozdzielacza i armatury, próba ciśnieniowa.'],
+      [1052, 'Naprawa nawiewu', 4, 'repair', 'assigned', 4, '12:30', 'team:m2', 'Wymiana uszkodzonego siłownika przepustnicy.'],
+      [1053, 'Serwis pompy ciepła', 5, 'service', 'assigned', 1, '13:00', 'team:s1', 'Serwis okresowy, kontrola ciśnień i czyszczenie wymiennika.'],
+      [1054, 'Wycena instalacji', 2, 'other', 'new', 2, '16:00', '', 'Oględziny pod nową instalację klimatyzacji sali.'],
     ].map(([number, title, clientIndex, type, status, days, start, assignment, description]) => {
       const client = clients[clientIndex];
       const order = {
@@ -88,7 +95,7 @@
       }
       return order;
     });
-    return { version: 1, nextNumber: 1049, clients, teams, people, orders };
+    return { version: SCHEMA, nextNumber: 1055, clients, teams, people, orders };
   }
 
   // Only this repository talks to IndexedDB. Domain operations below are synchronous transactions.
@@ -120,9 +127,10 @@
         request.onsuccess = () => {
           const previous = request.result;
           try {
-            state = previous ?? seed();
+            const fresh = previous?.version !== SCHEMA;
+            state = fresh ? seed() : previous;
             change?.(state);
-            if (change || !previous) store.put(state, 'state');
+            if (change || fresh) store.put(state, 'state');
           } catch (failure) {
             error = failure;
             transaction.abort();
@@ -216,7 +224,10 @@
         work: clean(fields.work), checks: fields.checks.filter((item) => checklists[order.type].includes(item)), notes: clean(fields.notes),
         before: [...(previous?.before ?? []), ...photos.before], after: [...(previous?.after ?? []), ...photos.after],
         decision: previous?.decision ?? '', submittedAt: previous?.submittedAt ?? null,
+        signature: fields.signature?.image ? { name: clean(fields.signature.name), image: String(fields.signature.image), at: time() } : (previous?.signature ?? null),
       };
+      if (report.signature?.image && !report.signature.image.startsWith('data:image/png;base64,')) fail('Nieprawidłowy podpis.');
+      if (submit && report.signature && !report.signature.name) fail('Podaj imię i nazwisko osoby podpisującej.');
       if (submit && !report.work) fail('Opisz wykonane prace przed wysłaniem raportu.');
       if (submit) {
         report.submittedAt = time();
@@ -227,6 +238,21 @@
         history(order, 'Zapisano szkic raportu', by);
       }
       order.report = report;
+    },
+    plan(state, id, assignment, date, by) {
+      const order = orderFor(state, id);
+      if (!['new', 'assigned', 'moved'].includes(order.status)) fail('Tego zlecenia nie można już przeplanować.');
+      if (assignment && !assigneeFor(state, assignment)) fail('Wybierz prawidłową ekipę.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail('Nieprawidłowa data.');
+      if (order.assignment !== assignment) history(order, 'Zmieniono wykonawcę', by, assigneeFor(state, assignment)?.name ?? 'Brak wykonawcy');
+      if (order.date !== date) history(order, 'Zmieniono termin', by, `${date}, ${order.start}`);
+      order.assignment = assignment;
+      order.date = date;
+      if (order.status !== 'moved') order.status = assignment ? 'assigned' : 'new';
+    },
+    resetDemo(state) {
+      Object.keys(state).forEach((key) => delete state[key]);
+      Object.assign(state, seed());
     },
     review(state, id, approved, message, by) {
       const order = orderFor(state, id);
