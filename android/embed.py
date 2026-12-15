@@ -7,7 +7,7 @@ html = (dist / 'index.html').read_text(encoding='utf-8')
 html = html.replace('<html lang="pl">', '<html lang="pl" data-preview>')
 html = re.sub(r'(?m)^\s*<link rel="(?:icon|apple-touch-icon|manifest)"[^>]+>\s*', '\n', html)
 html = html.replace('<link rel="stylesheet" href="./style.css">', '<style>' + (dist / 'style.css').read_text(encoding='utf-8') + '</style>')
-for script in ('domain.js', 'app.js'):
+for script in ('calc.js', 'domain.js', 'app.js'):
     html = html.replace(f'<script defer src="./{script}"></script>', '')
     html = html.replace('</body>', '<script>' + (dist / script).read_text(encoding='utf-8') + '</script></body>')
 data = base64.b64encode(html.encode('utf-8')).decode()

@@ -1,6 +1,6 @@
-const cacheName = 'ostavdesk-shell-4';
+const cacheName = 'ostavdesk-shell-5';
 const assets = [
-  './index.html', './style.css', './domain.js', './app.js', './icon.svg',
+  './index.html', './style.css', './calc.js', './domain.js', './app.js', './icon.svg',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
 ].map((path) => new URL(path, self.location).href);
 
