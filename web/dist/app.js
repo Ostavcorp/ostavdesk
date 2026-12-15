@@ -98,7 +98,7 @@
     const name = staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
     const views = { dashboard, board, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
     app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
-      <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark">${icon('layers', 23)}</span><strong>Ostav<span>Desk</span></strong></a>
+      <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>OstavDesk</b><small>Panel firmy</small></span></div>
       <div class="nav-title">Nawigacja</div><nav aria-label="Menu główne">${links.map((key) => navItem(key, active)).join('')}</nav>
       <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
@@ -324,7 +324,7 @@
     const accepted = [...o.history].reverse().find((h) => h.label.startsWith('Zaakceptowano'));
     return `<div class="back no-print">${actionLink('Wróć do zlecenia', 'order', o.id)}</div>
       <div class="heading-tools no-print protocol-tools">${button('Drukuj / zapisz PDF', 'print', 'print', 'primary')}</div>
-      <article class="protocol panel"><header><div class="brand-print"><span class="brand-mark">${icon('layers', 20)}</span><strong>OstavDesk</strong></div><div><h1>Protokół odbioru prac</h1><p>Nr ${code(o)}-P · ${longDate(o.date)}</p></div></header>
+      <article class="protocol panel"><header><div class="brand-print"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>OstavDesk</strong></div><div><h1>Protokół odbioru prac</h1><p>Nr ${code(o)}-P · ${longDate(o.date)}</p></div></header>
       <dl class="protocol-grid"><div><dt>Zleceniodawca</dt><dd>${esc(client.name)}<br>${esc(client.phone)}</dd></div><div><dt>Obiekt</dt><dd>${esc(site.name)}<br>${esc(site.address)}</dd></div><div><dt>Rodzaj prac</dt><dd>${types[o.type]} — ${esc(o.title)}</dd></div><div><dt>Wykonawca</dt><dd>${esc(owner?.name ?? '—')}</dd></div></dl>
       <h3>Zakres zlecenia</h3><p class="preserve">${esc(o.description)}</p>
       <h3>Wykonane prace</h3><p class="preserve">${esc(r.work)}</p>
@@ -428,7 +428,7 @@
     const pad = document.querySelector('#signature-pad');
     if (!pad) return;
     const ctx = pad.getContext('2d');
-    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#13294b';
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0c1f2b';
     let drawing = false;
     const point = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
     pad.addEventListener('pointerdown', (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e)); e.preventDefault(); });
