@@ -34,8 +34,22 @@ jobs:
           set -e
           site="$RUNNER_TEMP/site"
           mkdir -p "$site"
-          cp -r web/dist/. "$site/"
+          cp -r web/site/. "$site/"
+          rm -f "$site/changelog.json"
+          mkdir -p "$site/app"
+          cp -r web/dist/. "$site/app/"
           cp android/build/OstavDesk.apk "$site/OstavDesk.apk"
+          python3 - "$site" <<'PY'
+          import json, re, sys, datetime, pathlib
+          site = pathlib.Path(sys.argv[1])
+          manifest = pathlib.Path('android/AndroidManifest.xml').read_text(encoding='utf-8')
+          version = re.search(r'versionName="([^"]+)"', manifest).group(1)
+          notes = json.loads(pathlib.Path('web/site/changelog.json').read_text(encoding='utf-8'))['notes']
+          data = {'product': 'OstavDesk', 'version': version, 'build': int('${{ github.run_number }}'), 'apk': 'OstavDesk.apk',
+                  'download': 'https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk',
+                  'date': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'notes': notes}
+          (site / 'version.json').write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+          PY
           touch "$site/.nojekyll"
           cd "$site"
           git init -q -b gh-pages
@@ -53,5 +67,5 @@ jobs:
           tag="v${version}-${GITHUB_RUN_NUMBER}"
           gh release create "$tag" android/build/OstavDesk.apk \
             --title "OstavDesk ${version} (build ${GITHUB_RUN_NUMBER})" \
-            --notes "Wersja demonstracyjna OstavDesk. Strona: https://ostavcorp.github.io/ostavdesk/" \
+            --notes-file <(python3 -c "import json;print('\n'.join('- '+n for n in json.load(open('web/site/changelog.json'))['notes']))") \
             --latest

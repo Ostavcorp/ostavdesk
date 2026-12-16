@@ -1,6 +1,10 @@
 package com.ostavcorp.ostavdesk;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.webkit.PermissionRequest;
+import java.util.Arrays;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
@@ -36,6 +40,8 @@ public final class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String APP_HOME = "https://" + APP_HOST + "/index.html";
     private static final int PICK_PHOTOS = 1;
+    private static final int CAMERA_REQUEST = 2;
+    private PermissionRequest pendingCamera;
 
     private static final String RELEASES = "https://api.github.com/repos/Ostavcorp/ostavdesk/releases/latest";
     private static final String APK_URL = "https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk";
@@ -47,7 +53,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(17, 27, 47));
+        root.setBackgroundColor(Color.rgb(2, 11, 22));
         if (Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -55,13 +61,14 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         } else {
-            getWindow().setStatusBarColor(Color.rgb(17, 27, 47));
-            getWindow().setNavigationBarColor(Color.rgb(17, 27, 47));
+            getWindow().setStatusBarColor(Color.rgb(2, 11, 22));
+            getWindow().setNavigationBarColor(Color.rgb(2, 11, 22));
         }
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -70,13 +77,27 @@ public final class MainActivity extends Activity {
                 String scheme = url.getScheme();
                 if ("tel".equals(scheme)) openExternal(new Intent(Intent.ACTION_DIAL, url));
                 if ("mailto".equals(scheme)) openExternal(new Intent(Intent.ACTION_SENDTO, url));
-                if ("https".equals(scheme) && "www.google.com".equals(url.getHost()) && "/maps/search/".equals(url.getPath())) {
-                    openExternal(new Intent(Intent.ACTION_VIEW, url));
-                }
+                // Links to the website, downloads and maps open in the phone's browser or maps app.
+                if ("https".equals(scheme)) openExternal(new Intent(Intent.ACTION_VIEW, url));
                 return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** Camera for the QR scanner: only for the app's own page, after Android's runtime permission. */
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean camera = Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                    if (!camera || !APP_HOST.equals(request.getOrigin().getHost())) { request.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                    } else {
+                        if (pendingCamera != null) pendingCamera.deny();
+                        pendingCamera = request;
+                        requestPermissions(new String[] { Manifest.permission.CAMERA }, CAMERA_REQUEST);
+                    }
+                });
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (photoResult != null) photoResult.onReceiveValue(null);
                 photoResult = callback;
@@ -166,7 +187,25 @@ public final class MainActivity extends Activity {
     }
 
     /** Lets the embedded page print a protocol or save it as PDF through Android's print dialog. */
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != CAMERA_REQUEST || pendingCamera == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) pendingCamera.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+        else pendingCamera.deny();
+        pendingCamera = null;
+    }
+
     public final class PrintBridge {
+        @JavascriptInterface public String version() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+                return info.versionName + " · build " + code;
+            } catch (Exception error) {
+                return "";
+            }
+        }
+
         @JavascriptInterface public void print(final String title) {
             runOnUiThread(() -> {
                 PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);

@@ -6,7 +6,7 @@
   const app = document.querySelector('#app');
   const modal = document.querySelector('#modal');
   const toast = document.querySelector('#toast');
-  const labels = { dashboard: 'Pulpit', board: 'Dyspozytor', map: 'Mapa', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', equipment: 'Urządzenia', stock: 'Magazyn', team: 'Zespół', analytics: 'Analityka', settings: 'Ustawienia', protocol: 'Protokół odbioru', mine: 'Moje zlecenia' };
+  const labels = { dashboard: 'Pulpit', board: 'Dyspozytor', map: 'Mapa', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', equipment: 'Urządzenia', stock: 'Magazyn', team: 'Zespół', analytics: 'Analityka', settings: 'Ustawienia', share: 'Aplikacja i QR', protocol: 'Protokół odbioru', mine: 'Moje zlecenia' };
   const paths = {
     layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
     dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -26,6 +26,9 @@
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
     truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
     coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/>',
+    share: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
+    scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', chevron: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -83,6 +86,10 @@
   let boardDay = today();
   let mapDate = today();
   let statsRange = 30;
+  let pendingEquipment = '';
+  const SITE = 'https://ostavcorp.github.io/ostavdesk';
+  const APK_URL = 'https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk';
+  const inAndroid = () => Boolean(window.OstavAndroid);
   let tourStep = Number(prefs.get('tour', '-1'));
   let menu = false;
   let images = [];
@@ -107,9 +114,16 @@
   }
   const viewOrders = () => state.orders.filter((order) => !staff() || assignedTo(state, order, employee));
 
+  function takeEquipmentLink() {
+    const m = location.hash.match(/^#eq\/([\w-]+)/);
+    if (!m) return false;
+    history.replaceState(null, '', staff() ? '#mine' : '#equipment');
+    pendingEquipment = m[1];
+    return true;
+  }
   function route() {
     const [page, encoded] = location.hash.slice(1).split('/');
-    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager')), 'order', 'client', 'crew', 'person'];
+    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol', 'share'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager')), 'order', 'client', 'crew', 'person'];
     let id = '';
     try { id = decodeURIComponent(encoded ?? ''); } catch { /* An invalid URL produces an empty detail page. */ }
     return { page: visible.includes(page) ? page : (staff() ? 'mine' : 'dashboard'), id };
@@ -127,9 +141,9 @@
     images = [];
     const { page, id } = route();
     const active = { order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
-    const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', role === 'manager' ? ['analytics', 'settings'] : ['analytics']]];
+    const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']], ['Więcej', ['share']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', role === 'manager' ? ['analytics', 'settings', 'share'] : ['analytics', 'share']]];
     const name = staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
-    const views = { dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
+    const views = { share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
     app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>OstavDesk</b><small>Panel firmy</small></span></div>
@@ -137,11 +151,13 @@
       <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
-      <div class="top-actions"><button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
+      <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button><button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
       <main id="content" tabindex="-1">${views[page](id)}</main></div>
       <nav class="tabbar" aria-label="Szybka nawigacja">${(staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'board', 'orders', 'reports']).map((key) => `<a href="${routeLink(key)}" class="${key === active ? 'selected' : ''}">${icon(key === 'mine' ? 'brief' : key, 21)}<span>${labels[key]}</span></a>`).join('')}<button type="button" data-act="menu">${icon('menu', 21)}<span>Więcej</span></button></nav></div>${tourPanel()}`;
     document.title = `OstavDesk — ${labels[active]}`;
     if (page === 'map') drawMap();
+    if (page === 'share') drawShareQr();
+    if (pendingEquipment) { const id = pendingEquipment; pendingEquipment = ''; if (state.equipment.some((e) => e.id === id)) showEquipment(id); else notify('Nie znaleziono urządzenia z kodu QR.'); }
   }
 
   function heading(title, description = '', tools = '') {
@@ -417,6 +433,105 @@
       <section class="panel board-wrap"><div class="board-scroll"><div class="gantt" style="--cols:${hours.length}"><div class="gantt-corner">${format(boardDay, { weekday: 'long' })}</div><div class="gantt-head">${hours.map((h) => `<span>${String(h).padStart(2, '0')}:00</span>`).join('')}</div>${body || `<div class="gantt-empty">${empty('Brak zleceń w tym dniu.', 'calendar')}</div>`}</div></div></section></div>`;
   }
 
+  // ---------- App, links and QR ----------
+  const qrLib = () => loadQr();
+  function shareView() {
+    const demo = `${SITE}/app/`;
+    const version = inAndroid() && window.OstavAndroid.version ? window.OstavAndroid.version() : '';
+    const box = (id, title, sub, url) => `<a class="panel qr-card" href="${url}" target="_blank" rel="noopener"><div class="qr big" id="${id}" data-url="${esc(url)}">QR</div><b>${title}</b><small>${sub}</small><span class="text-link">${esc(url.replace('https://', ''))}</span></a>`;
+    return `${heading('Aplikacja i kody QR', 'Pokaż kod klientowi lub pracownikowi — zeskanuje go aparatem i od razu pobierze aplikację albo otworzy demo.', button('Skanuj kod QR', 'scan', 'scan', 'primary'))}
+      <div class="qr-grid">${box('qr-apk', 'Aplikacja Android', 'Pobierz plik APK (Android 8+)', APK_URL)}${box('qr-demo', 'Demo w przeglądarce', 'Telefon lub komputer, bez instalacji', demo)}${box('qr-site', 'Strona OstavDesk', 'Opis funkcji, zrzuty ekranu, lista zmian', `${SITE}/`)}</div>
+      ${panel('Informacje', `<div class="panel-body details-list"><div>${icon('share', 19)}<div><small>Wersja</small><b>${version ? esc(version) : inAndroid() ? 'Aplikacja Android' : 'Wersja w przeglądarce'}</b></div></div><div>${icon('refresh', 19)}<div><small>Aktualizacje</small><span>${inAndroid() ? 'Aplikacja sprawdza nowe wersje przy każdym uruchomieniu i proponuje instalację.' : 'Strona zawsze otwiera najnowszą wersję.'}</span></div></div><div>${icon('scan', 19)}<div><small>Kody QR urządzeń</small><span>Każde urządzenie ma własny kod (Urządzenia → karta urządzenia). Skan otwiera jego historię i pozwala od razu założyć zlecenie.</span></div></div>
+      <div class="contact-actions"><a class="btn" href="${SITE}/" target="_blank" rel="noopener">${icon('chevron', 17)}Strona produktu</a><a class="btn" href="https://github.com/Ostavcorp/ostavdesk/releases" target="_blank" rel="noopener">${icon('reports', 17)}Lista wydań</a></div></div>`)}`;
+  }
+  function drawShareQr() {
+    qrLib().then((qrcode) => document.querySelectorAll('.qr[data-url]').forEach((el) => { const q = qrcode(0, 'M'); q.addData(el.dataset.url); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }))
+      .catch(() => document.querySelectorAll('.qr[data-url]').forEach((el) => { el.innerHTML = '<small>Kod QR wymaga internetu</small>'; }));
+  }
+
+  let scanStream = null, scanTimer = 0, scanDone = false;
+  let jsqrReady;
+  const loadJsQr = () => jsqrReady ??= new Promise((resolve, reject) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; sc.onload = () => resolve(window.jsQR); sc.onerror = () => { jsqrReady = null; reject(new Error('offline')); }; document.head.append(sc); });
+  async function qrDecoder() {
+    if ('BarcodeDetector' in window) {
+      try {
+        if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+          const detector = new BarcodeDetector({ formats: ['qr_code'] });
+          return async (source) => (await detector.detect(source))[0]?.rawValue ?? '';
+        }
+      } catch { /* fall back to jsQR */ }
+    }
+    const jsQR = await loadJsQr();
+    const canvas = document.createElement('canvas');
+    const ctx2 = canvas.getContext('2d', { willReadFrequently: true });
+    return async (source) => {
+      const w = source.videoWidth || source.naturalWidth, h = source.videoHeight || source.naturalHeight;
+      if (!w || !h) return '';
+      const k = Math.min(1, 720 / Math.max(w, h));
+      canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+      ctx2.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const img = ctx2.getImageData(0, 0, canvas.width, canvas.height);
+      return jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' })?.data ?? '';
+    };
+  }
+  function stopScan() {
+    clearTimeout(scanTimer);
+    scanStream?.getTracks().forEach((t) => t.stop());
+    scanStream = null;
+  }
+  async function openScanner() {
+    stopScan();
+    scanDone = false;
+    dialog('Skanuj kod QR', `<div class="scanner"><video id="scan-video" playsinline muted autoplay></video><span class="scan-frame"></span></div><p class="muted small" id="scan-hint">Uruchamianie aparatu…</p>
+      <label class="btn scan-photo">${icon('camera', 17)}<span>Zrób zdjęcie kodu</span><input type="file" accept="image/*" capture="environment" id="scan-file" hidden></label>`, '', null);
+    modal.addEventListener('close', stopScan, { once: true });
+    const hint = (t) => { const el = document.querySelector('#scan-hint'); if (el) el.textContent = t; };
+    let decode;
+    try { decode = await qrDecoder(); } catch { hint('Skaner wymaga połączenia z internetem przy pierwszym użyciu.'); return; }
+    scanDecode = decode;
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const video = document.querySelector('#scan-video');
+      if (!video) { stopScan(); return; }
+      video.srcObject = scanStream;
+      await video.play();
+      hint('Skieruj aparat na kod QR urządzenia.');
+      const tick = async () => {
+        if (!scanStream || scanDone) return;
+        try { const text = video.readyState >= 2 ? await decode(video) : ''; if (text) { handleScan(text); return; } } catch { /* next frame */ }
+        scanTimer = setTimeout(tick, 220);
+      };
+      tick();
+    } catch {
+      hint('Brak dostępu do aparatu. Zezwól na aparat albo użyj przycisku „Zrób zdjęcie kodu”.');
+    }
+  }
+  let scanDecode = null;
+  async function scanPhoto(fileInput) {
+    const f = fileInput.files?.[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      const decode = scanDecode ?? await qrDecoder();
+      const text = await decode(img);
+      if (text) handleScan(text); else notify('Nie znaleziono kodu QR na zdjęciu. Spróbuj bliżej i ostrzej.');
+    } catch { notify('Nie udało się odczytać zdjęcia.'); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  function handleScan(text) {
+    scanDone = true;
+    stopScan();
+    if (modal.open) modal.close();
+    const m = String(text).match(/(?:#eq\/|EQ:)([\w-]+)/);
+    if (m && state.equipment.some((e) => e.id === m[1])) { showEquipment(m[1]); return; }
+    if (/^https?:\/\//.test(text)) {
+      dialog('Zeskanowano link', `<p class="preserve">${esc(text)}</p>`, `<a class="btn primary" href="${esc(text)}" target="_blank" rel="noopener">Otwórz</a>`, null);
+      return;
+    }
+    dialog('Zeskanowany kod', `<p class="preserve">${esc(text)}</p><p class="muted small">To nie jest kod urządzenia OstavDesk.</p>`, '', null);
+  }
+
   // ---------- Map ----------
   const BASE = { lat: 51.1079, lng: 17.0385, name: 'Baza firmy' };
   const km = (a, b) => { const R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
@@ -495,11 +610,11 @@
     if (!e || modal.open) return;
     const c = state.clients.find((x) => x.id === e.clientId), site = c?.sites.find((x) => x.id === e.siteId), [lvl, txt] = eqStatus(e);
     const jobs = state.orders.filter((o) => o.equipmentId === id).sort((a, b) => byTime(b, a));
-    dialog(esc(e.name), `<div class="eq-card"><div class="qr" id="eq-qr" aria-label="Kod QR urządzenia"></div><dl class="eq-data"><dt>Model</dt><dd>${esc(e.model)}</dd><dt>Nr seryjny</dt><dd>${esc(e.serial)}</dd><dt>Klient</dt><dd>${actionLink(esc(c.name), 'client', c.id)}</dd><dt>Obiekt</dt><dd>${esc(site?.name)} — ${esc(site?.address)}</dd><dt>Zainstalowano</dt><dd>${longDate(e.installed)}</dd><dt>Przegląd</dt><dd>co ${e.intervalMonths} mies. · ostatni ${longDate(e.lastService)}</dd><dt>Następny</dt><dd><b>${longDate(nextService(e))}</b> <span class="sla ${lvl}">${txt}</span></dd></dl></div>
-      <p class="muted small">Kod QR zawiera numer urządzenia — wydrukuj go i naklej na obudowę, aby ekipa szybko znalazła historię.</p>
+    dialog(esc(e.name), `<div class="eq-card"><div class="qr" id="eq-qr" aria-label="Kod QR urządzenia"></div><dl class="eq-data"><dt>Model</dt><dd>${esc(e.model)}</dd><dt>Nr seryjny</dt><dd>${esc(e.serial)}</dd><dt>Klient</dt><dd>${staff() ? esc(c.name) : actionLink(esc(c.name), 'client', c.id)}</dd><dt>Obiekt</dt><dd>${esc(site?.name)} — ${esc(site?.address)}</dd><dt>Zainstalowano</dt><dd>${longDate(e.installed)}</dd><dt>Przegląd</dt><dd>co ${e.intervalMonths} mies. · ostatni ${longDate(e.lastService)}</dd><dt>Następny</dt><dd><b>${longDate(nextService(e))}</b> <span class="sla ${lvl}">${txt}</span></dd></dl></div>
+      <p class="muted small">Wydrukuj kod i naklej na obudowę. Skanuj go przyciskiem „Skanuj” w aplikacji albo zwykłym aparatem telefonu — otworzy się karta urządzenia.</p>
       <h3>Historia zleceń</h3>${jobs.length ? `<div class="notices">${jobs.map((o) => `<a class="notice" href="${routeLink('order', o.id)}"><span class="tile blue">${icon('orders', 17)}</span><span><b>${esc(o.title)}</b><small>${code(o)} · ${shortDate(o.date)} · ${statuses[o.status]}</small></span>${icon('chevron', 15)}</a>`).join('')}</div>` : '<p class="muted">Brak zleceń dla tego urządzenia.</p>'}`,
-      `${button('Edytuj', 'edit-equipment', 'edit', '', `data-key="${esc(id)}"`)}${button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(e.clientId)}" data-equipment="${esc(id)}"`)}`, null, true);
-    loadQr().then((qrcode) => { const q = qrcode(0, 'M'); q.addData(`OSTAVDESK:EQ:${e.id}:${e.serial}`); q.make(); const box = document.querySelector('#eq-qr'); if (box) box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(() => { const box = document.querySelector('#eq-qr'); if (box) box.innerHTML = `<small>${esc(e.serial)}</small>`; });
+      canManage() ? `${button('Edytuj', 'edit-equipment', 'edit', '', `data-key="${esc(id)}"`)}${button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(e.clientId)}" data-equipment="${esc(id)}"`)}` : '', null, true);
+    loadQr().then((qrcode) => { const q = qrcode(0, 'M'); q.addData(`${SITE}/app/#eq/${e.id}`); q.make(); const box = document.querySelector('#eq-qr'); if (box) box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(() => { const box = document.querySelector('#eq-qr'); if (box) box.innerHTML = `<small>${esc(e.serial)}</small>`; });
   }
   function equipmentForm(e) {
     const c = state.clients.find((x) => x.id === (e?.clientId)) ?? state.clients[0];
@@ -879,6 +994,7 @@
     'board-week'(el) { const off = Number(el.dataset.offset); boardStart = off ? shift(boardStart, off) : monday(today()); render(); },
     print() { printPage(); },
     'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
+    scan() { openScanner(); },
     'tour-start'() { menu = false; goTour(0); },
     'tour-go'(el) { goTour(Math.max(0, Math.min(tour.length - 1, tourStep + Number(el.dataset.offset)))); },
     'tour-close'() { tourStep = -1; prefs.set('tour', '-1'); try { localStorage.setItem('ostav-tour-seen', '1'); } catch { /* optional */ } render(); },
@@ -916,6 +1032,7 @@
       else location.hash = next;
     }
     if (item.form?.id === 'dialog-form' && item.name === 'type' && item.form.elements.duration) item.form.elements.duration.value = state.settings.durations[item.value];
+    if (item.id === 'scan-file') { scanPhoto(item); return; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
     if (item.id === 'map-date') { mapDate = item.value || today(); render(); }
     if (item.id === 'stats-range') { statsRange = Number(item.value); render(); }
@@ -998,6 +1115,7 @@
   });
   window.addEventListener('hashchange', () => {
     if (!state) return;
+    takeEquipmentLink();
     menu = false;
     render();
     document.querySelector('#content').focus({ preventScroll: true });
@@ -1006,6 +1124,7 @@
 
   repository.read().then((data) => {
     state = data;
+    takeEquipmentLink();
     if (!personFor(state, employee)) employee = state.people[0].id;
     let seen = true;
     try { seen = Boolean(localStorage.getItem('ostav-tour-seen')); } catch { /* optional */ }
