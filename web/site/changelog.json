@@ -1,8 +1,9 @@
 {
   "notes": [
-    "Strona produktu z kodami QR do pobrania aplikacji i otwarcia demo.",
-    "Skaner kodów QR w aplikacji: zeskanuj naklejkę na urządzeniu, aby otworzyć jego kartę i historię.",
-    "Nowy ekran „Aplikacja i kody QR” — linki i kody do udostępnienia klientowi lub ekipie.",
-    "Linki do strony i pobierania otwierają się w przeglądarce telefonu."
+    "Konta firmowe: rejestracja firmy, administrator, logowanie loginem i hasłem.",
+    "Zapraszanie pracowników jednorazowym linkiem lub kodem QR (bez e-maila), role: Administrator, Kierownik, Biuro, Ekipa.",
+    "Panel Administracja: użytkownicy, zmiana ról, wyłączanie kont, linki do zmiany hasła, kod odzyskiwania, dziennik bezpieczeństwa.",
+    "Wspólne dane firmy: biuro, kierownik i ekipy pracują na tych samych zleceniach (synchronizacja co 15 s), zdjęcia na serwerze.",
+    "Ekipa widzi i zmienia tylko swoje zlecenia. Wersja demo działa dalej bez logowania."
   ]
 }

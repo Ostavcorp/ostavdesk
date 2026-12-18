@@ -42,6 +42,9 @@
   const addMonths = (date, months) => { const d = new Date(`${date}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + months); return d.toISOString().slice(0, 10); };
   const nextService = (eq) => addMonths(eq.lastService, eq.intervalMonths);
 
+  function emptyState(companyName = '') {
+    return { version: SCHEMA, nextNumber: 1, company: companyName, settings: structuredClone(DEFAULT_SETTINGS), clients: [], teams: [], people: [], equipment: [], items: [], stock: { main: {} }, moves: [], audit: [], orders: [] };
+  }
   function seed() {
     const names = ['Piotr Nowak', 'Marek Lis', 'Kamil Wójcik', 'Anna Kowal', 'Michał Król', 'Tomasz Zając', 'Julia Wrona', 'Jakub Mazur', 'Paweł Sikora', 'Marta Wilk', 'Adam Leśniak', 'Ola Bednarek', 'Filip Górecki', 'Karol Urban', 'Ewa Sowa'];
     const teams = [
@@ -195,28 +198,34 @@
     request.onblocked = () => reject(new Error('Zamknij inne karty OstavDesk i spróbuj ponownie.'));
   });
 
+  // mode 'demo': one local state with sample data. mode 'cloud': a company copy synced by cloud.js (onCommit pushes changes).
   const repository = {
+    mode: 'demo', key: 'state', onCommit: null,
+    configure(options) { Object.assign(this, options); },
+    async get(key) { const db = await open(); return new Promise((resolve, reject) => { const r = db.transaction('application').objectStore('application').get(key); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); }); },
+    async put(key, value) { const db = await open(); return new Promise((resolve, reject) => { const t = db.transaction('application', 'readwrite'); t.objectStore('application').put(value, key); t.oncomplete = () => resolve(); t.onabort = () => reject(t.error ?? new Error('Zapis nie powiódł się.')); }); },
     async read() { return this.write(null); },
     async write(change) {
       const db = await open();
       return new Promise((resolve, reject) => {
         const transaction = db.transaction('application', 'readwrite');
         const store = transaction.objectStore('application');
-        const request = store.get('state');
+        const request = store.get(this.key);
         let state;
         let error;
         transaction.oncomplete = () => {
-          if (change) channel?.postMessage('change');
+          if (change) { channel?.postMessage('change'); this.onCommit?.(state); }
           resolve(state);
         };
         transaction.onabort = () => reject(error ?? new Error('Zapis nie powiódł się. Sprawdź dostępne miejsce w przeglądarce.'));
         request.onsuccess = () => {
           const previous = request.result;
           try {
-            const fresh = previous?.version !== SCHEMA;
+            if (this.mode === 'cloud' && !previous) throw new Error('Brak danych firmy na tym urządzeniu. Zaloguj się ponownie.');
+            const fresh = this.mode === 'demo' && previous?.version !== SCHEMA;
             state = fresh ? seed() : previous;
             change?.(state);
-            if (change || fresh) store.put(state, 'state');
+              if (change || fresh) store.put(state, this.key);
           } catch (failure) {
             error = failure;
             transaction.abort();
@@ -465,6 +474,24 @@
       if (created) audit(state, by, `Utworzono ${created} zleceń z planu przeglądów`);
       return created;
     },
+    saveTeam(state, fields, id, by) {
+      const name = clean(fields.name), specialty = clean(fields.specialty);
+      if (!name) fail('Podaj nazwę ekipy.');
+      const color = ['blue', 'teal', 'purple'].includes(fields.color) ? fields.color : 'blue';
+      if (id) Object.assign(state.teams.find((t) => t.id === id) ?? fail('Nie znaleziono ekipy.'), { name, specialty, color });
+      else { const team = { id: uid(), name, specialty, color }; state.teams.push(team); state.stock[team.id] ??= {}; }
+      audit(state, by, `${id ? 'Zmieniono' : 'Dodano'} ekipę ${name}`);
+    },
+    savePerson(state, fields, id, by) {
+      const name = clean(fields.name), title = clean(fields.title), phone = clean(fields.phone), email = clean(fields.email);
+      if (!name || !title) fail('Podaj imię, nazwisko i stanowisko.');
+      const teamId = state.teams.some((t) => t.id === fields.teamId) ? fields.teamId : '';
+      const data = { name, title, phone, email, teamId };
+      if (id) Object.assign(personFor(state, id) ?? fail('Nie znaleziono pracownika.'), data);
+      else { const person = { id: uid(), ...data }; state.people.push(person); audit(state, by, `Dodano pracownika ${name}`); return person.id; }
+      audit(state, by, `Zmieniono dane pracownika ${name}`);
+      return id;
+    },
     saveItem(state, fields, id, by) {
       const name = clean(fields.name), unit = clean(fields.unit);
       if (!name || !unit) fail('Podaj nazwę i jednostkę.');
@@ -492,5 +519,5 @@
     },
   };
 
-  window.Ostav = { types, statuses, priorities, checklists, today, shift, uid, repository, actions, clientFor, siteFor, assigneeFor, assignedTo, personFor, contractFor, crewSizeFor, stockKey, nextService: equipmentDue, addMonths };
+  window.Ostav = { seed, emptyState, SCHEMA, types, statuses, priorities, checklists, today, shift, uid, repository, actions, clientFor, siteFor, assigneeFor, assignedTo, personFor, contractFor, crewSizeFor, stockKey, nextService: equipmentDue, addMonths };
 })();
