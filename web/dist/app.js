@@ -6,7 +6,7 @@
   const app = document.querySelector('#app');
   const modal = document.querySelector('#modal');
   const toast = document.querySelector('#toast');
-  const labels = { dashboard: 'Pulpit', board: 'Dyspozytor', map: 'Mapa', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', equipment: 'Urządzenia', stock: 'Magazyn', team: 'Zespół', analytics: 'Analityka', settings: 'Ustawienia', share: 'Aplikacja i QR', protocol: 'Protokół odbioru', mine: 'Moje zlecenia' };
+  const labels = { dashboard: 'Pulpit', board: 'Dyspozytor', map: 'Mapa', orders: 'Zlecenia', calendar: 'Kalendarz', reports: 'Raporty', clients: 'Klienci', equipment: 'Urządzenia', stock: 'Magazyn', team: 'Zespół', analytics: 'Analityka', settings: 'Ustawienia', share: 'Aplikacja i QR', admin: 'Administracja', protocol: 'Protokół odbioru', mine: 'Moje zlecenia' };
   const paths = {
     layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
     dashboard: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -28,6 +28,9 @@
     coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/>',
     share: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
     scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+    admin: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
+    logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3m-6 0 2 2"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', chevron: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>',
@@ -74,6 +77,10 @@
     get(key, fallback) { try { return sessionStorage.getItem('ostav-' + key) || fallback; } catch { return fallback; } },
     set(key, value) { try { sessionStorage.setItem('ostav-' + key, value); } catch { /* Optional display preference. */ } },
   };
+  const modePref = {
+    get() { try { return localStorage.getItem('ostav-mode') || ''; } catch { return ''; } },
+    set(value) { try { localStorage.setItem('ostav-mode', value); } catch { /* optional */ } },
+  };
   let state;
   let role = prefs.get('role', 'manager');
   let employee = prefs.get('employee', 'p1');
@@ -96,8 +103,13 @@
   let toastTimer;
   let activeModal;
   let deferredRefresh = false;
+  const Cloud = window.OstavCloud;
+  let user = null;            // logged-in company account (null = demo)
+  let syncStatus = 'ok';
+  const cloud = () => Boolean(user);
+  const isAdmin = () => user?.role === 'admin';
   const staff = () => role === 'employee';
-  const actor = () => staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Kierownik');
+  const actor = () => user ? user.name : staff() ? (personFor(state, employee)?.name ?? 'Pracownik') : (role === 'office' ? 'Biuro' : 'Kierownik');
   const canManage = () => !staff();
   const canReview = () => role === 'manager';
   const canMoney = () => !staff();
@@ -123,7 +135,7 @@
   }
   function route() {
     const [page, encoded] = location.hash.slice(1).split('/');
-    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol', 'share'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager')), 'order', 'client', 'crew', 'person'];
+    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol', 'share'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager') && (key !== 'admin' || (cloud() && ['admin', 'manager'].includes(user.role)))), 'order', 'client', 'crew', 'person'];
     let id = '';
     try { id = decodeURIComponent(encoded ?? ''); } catch { /* An invalid URL produces an empty detail page. */ }
     return { page: visible.includes(page) ? page : (staff() ? 'mine' : 'dashboard'), id };
@@ -141,22 +153,24 @@
     images = [];
     const { page, id } = route();
     const active = { order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
-    const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']], ['Więcej', ['share']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', role === 'manager' ? ['analytics', 'settings', 'share'] : ['analytics', 'share']]];
+    const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']], ['Więcej', ['share']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', [...(role === 'manager' ? ['analytics', 'settings'] : ['analytics']), ...(cloud() && ['admin', 'manager'].includes(user.role) ? ['admin'] : []), 'share']]];
     const name = staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
-    const views = { share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
+    const views = { admin: adminView, share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
     app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
-      <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>OstavDesk</b><small>Panel firmy</small></span></div>
+      <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>${esc(cloud() ? user.company.name : 'OstavDesk')}</b><small>${cloud() ? esc(user.name) : 'Wersja demo'}</small></span></div>
       <nav aria-label="Menu główne">${groups.map(([title, keys]) => `<div class="nav-title">${title}</div>${keys.map((key) => navItem(key, active)).join('')}`).join('')}</nav>
-      <div class="sidebar-bottom"><div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
+      <div class="sidebar-bottom">${cloud() ? `<div class="demo-chip sync-${syncStatus}">${icon(syncStatus === 'ok' ? 'check' : syncStatus === 'saving' ? 'refresh' : 'alert', 17)}<div><strong>${esc(user.company.name)}</strong><small>${{ ok: 'Dane zsynchronizowane', saving: 'Zapisywanie…', offline: 'Brak internetu — zmiany czekają', error: 'Błąd synchronizacji — spróbujemy ponownie' }[syncStatus]}</small></div></div>${button('Zmień hasło', 'change-password', 'key', 'side-btn')}${button('Wyloguj', 'logout', 'logout', 'side-btn')}` : `<div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Zaloguj / załóż firmę', 'go-login', 'key', 'side-btn')}${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}`}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
-      <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button><button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label><div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
+      <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button>${cloud() ? `<span class="role-chip">${esc({ admin: 'Administrator', manager: 'Kierownik', office: 'Biuro', crew: 'Ekipa' }[user.role])}</span>` : `<button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label>`}<div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
       <main id="content" tabindex="-1">${views[page](id)}</main></div>
       <nav class="tabbar" aria-label="Szybka nawigacja">${(staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'board', 'orders', 'reports']).map((key) => `<a href="${routeLink(key)}" class="${key === active ? 'selected' : ''}">${icon(key === 'mine' ? 'brief' : key, 21)}<span>${labels[key]}</span></a>`).join('')}<button type="button" data-act="menu">${icon('menu', 21)}<span>Więcej</span></button></nav></div>${tourPanel()}`;
     document.title = `OstavDesk — ${labels[active]}`;
     if (page === 'map') drawMap();
     if (page === 'share') drawShareQr();
+    if (page === 'admin') loadAdmin();
+    document.querySelectorAll('img[data-photo-id]').forEach((img) => { Cloud.photoUrl(img.dataset.photoId).then((url) => { img.src = url; }).catch(() => { img.alt = 'Zdjęcie niedostępne offline'; }); });
     if (pendingEquipment) { const id = pendingEquipment; pendingEquipment = ''; if (state.equipment.some((e) => e.id === id)) showEquipment(id); else notify('Nie znaleziono urządzenia z kodu QR.'); }
   }
 
@@ -303,7 +317,7 @@
 
   function team() {
     const crews = state.teams.map((t) => `<article class="panel entity"><span class="tile ${t.color}">${icon('team', 22)}</span><h2>${actionLink(esc(t.name), 'crew', t.id)}</h2><p>${esc(t.specialty)}</p>${(() => { const w = monday(today()); const u = C.utilization(state.orders.filter((o) => o.assignment === `team:${t.id}`), w, shift(w, 4), state.settings); return `<div class="util"><span class="meter ${u.pct > 100 ? 'over' : u.pct >= 80 ? 'high' : ''}"><i style="width:${Math.min(100, u.pct)}%"></i></span><small>Obłożenie tygodnia: ${nf(u.pct, 0)}% (${nf(u.planned, 1)} z ${u.capacity} h)</small></div>`; })()}<div class="entity-foot"><span>Pracownicy: ${state.people.filter((p) => p.teamId === t.id).length}</span><span>Otwarte: ${state.orders.filter((o) => o.assignment === `team:${t.id}` && o.status !== 'closed').length}</span></div></article>`).join('');
-    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2><div class="card-grid">${state.people.map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId).name)}` : ''}</p><a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a></article>`).join('')}</div>`;
+    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.', canManage() ? `${button('Dodaj ekipę', 'new-team', 'plus')}${button('Dodaj pracownika', 'new-person', 'plus', 'primary')}` : '')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews || `<p class="muted">Brak ekip. Dodaj pierwszą ekipę, aby planować zlecenia.</p>`}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2><div class="card-grid">${state.people.map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId)?.name ?? '')}` : ''}</p>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-person" data-key="${esc(p.id)}">Edytuj</button>` : ''}<a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a></article>`).join('')}</div>`;
   }
 
   function teamDetails(id, crew) {
@@ -317,6 +331,7 @@
   function gallery(photos) {
     if (!photos?.length) return '<p class="muted">Brak zdjęć.</p>';
     return `<div class="photos">${photos.map((photo) => {
+      if (!photo.blob) return photo.id ? `<button type="button" class="photo" data-act="photo" data-remote="${esc(photo.id)}" data-name="${esc(photo.name)}" aria-label="Powiększ zdjęcie ${esc(photo.name)}"><img data-photo-id="${esc(photo.id)}" alt="${esc(photo.name)}"></button>` : '';
       const url = URL.createObjectURL(photo.blob);
       const index = images.push(url) - 1;
       return `<button type="button" class="photo" data-act="photo" data-key="${index}" data-name="${esc(photo.name)}" aria-label="Powiększ zdjęcie ${esc(photo.name)}"><img src="${url}" alt="${esc(photo.name)}" loading="lazy"></button>`;
@@ -433,10 +448,166 @@
       <section class="panel board-wrap"><div class="board-scroll"><div class="gantt" style="--cols:${hours.length}"><div class="gantt-corner">${format(boardDay, { weekday: 'long' })}</div><div class="gantt-head">${hours.map((h) => `<span>${String(h).padStart(2, '0')}:00</span>`).join('')}</div>${body || `<div class="gantt-empty">${empty('Brak zleceń w tym dniu.', 'calendar')}</div>`}</div></div></section></div>`;
   }
 
+  // ---------- Accounts: sign-in screens ----------
+  const roleNames = { admin: 'Administrator', manager: 'Kierownik', office: 'Biuro', crew: 'Ekipa (pracownik)' };
+  const inviteLink = (token) => `${SITE}/app/#invite/${token}`;
+  function authScreen(mode, info = {}) {
+    menu = false;
+    const logo = `<div class="auth-logo"><img src="icon-192.png" alt="" onerror="this.remove()"><b>Ostav<span>Desk</span></b></div>`;
+    const err = info.error ? `<p class="form-error" role="alert">${esc(info.error)}</p>` : '<p class="form-error" role="alert" hidden></p>';
+    const f = (label, name, type = 'text', extra = '') => `<label class="field"><span>${label}</span><input name="${name}" type="${type}" ${extra}></label>`;
+    let body = '';
+    if (mode === 'login') body = `<h1>Zaloguj się</h1><p class="muted">Konto firmy OstavDesk.</p>${err}<form id="auth-form" data-mode="login">${f('Login (e-mail lub nazwa)', 'login', 'text', 'required autocomplete="username" autocapitalize="none"')}${f('Hasło', 'password', 'password', 'required autocomplete="current-password"')}<button class="btn primary wide" type="submit">Zaloguj się</button></form>
+      <div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="register">Załóż konto firmy</button><button type="button" class="text-link linkish" data-act="auth" data-mode="recover">Nie pamiętam hasła</button></div>
+      <div class="auth-demo"><span>albo</span><button type="button" class="btn wide" data-act="open-demo">${icon('play', 17)}<span>Zobacz wersję demo bez logowania</span></button></div>`;
+    if (mode === 'register') body = `<h1>Nowa firma</h1><p class="muted">Zakładasz konto firmy i zostajesz jej administratorem. Pracowników zaprosisz później linkiem lub kodem QR.</p>${err}<form id="auth-form" data-mode="register">${f('Nazwa firmy', 'company', 'text', 'required maxlength="120"')}${f('Imię i nazwisko', 'name', 'text', 'required maxlength="120" autocomplete="name"')}${f('Login (e-mail lub nazwa)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}
+      <label class="check"><input type="checkbox" name="sample" checked> Dodaj przykładowe dane (klienci, ekipy, zlecenia) — można je później usunąć</label><button class="btn primary wide" type="submit">Utwórz firmę</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Mam już konto — zaloguj</button></div>`;
+    if (mode === 'recover') body = `<h1>Odzyskaj dostęp</h1><p class="muted"><b>Pracownik:</b> poproś administratora firmy o link do zmiany hasła (Administracja → Użytkownicy).<br><b>Administrator:</b> użyj kodu odzyskiwania otrzymanego przy zakładaniu firmy.</p>${err}<form id="auth-form" data-mode="recover">${f('Login administratora', 'login', 'text', 'required autocapitalize="none"')}${f('Kod odzyskiwania', 'code', 'text', 'required placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters"')}${f('Nowe hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">Ustaw nowe hasło</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Wróć do logowania</button></div>`;
+    if (mode === 'invite') body = info.invite ? `<h1>${info.invite.kind === 'reset' ? 'Nowe hasło' : 'Dołącz do firmy'}</h1><p class="muted">${info.invite.kind === 'reset' ? `Ustaw nowe hasło dla konta <b>${esc(info.invite.login)}</b> w firmie <b>${esc(info.invite.company)}</b>.` : `<b>${esc(info.invite.company)}</b> zaprasza: <b>${esc(info.invite.name)}</b> · ${esc(roleNames[info.invite.role] ?? '')}`}</p>${err}
+      <form id="auth-form" data-mode="invite" data-token="${esc(info.token)}">${info.invite.kind === 'reset' ? '' : f('Wybierz login (np. imie.nazwisko)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">${info.invite.kind === 'reset' ? 'Zapisz hasło' : 'Utwórz konto'}</button></form>`
+      : `<h1>Zaproszenie</h1>${err}<div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Przejdź do logowania</button></div>`;
+    if (mode === 'recovery-code') body = `<h1>Zapisz kod odzyskiwania</h1><p class="muted">Ten kod pozwoli odzyskać konto administratora, jeśli zapomnisz hasła. Pokazujemy go tylko raz — zrób zrzut ekranu lub zapisz w bezpiecznym miejscu.</p><div class="code-box"><b id="recovery-code">${esc(info.code)}</b>${button('Kopiuj', 'copy', 'reports', '', `data-text="${esc(info.code)}"`)}</div><button class="btn primary wide" type="button" data-act="enter-app">Zapisałem kod — przejdź do aplikacji</button>`;
+    if (mode === 'welcome-crew') body = `<h1>Konto gotowe</h1><p class="muted">Twój login: <b>${esc(info.login)}</b>. Możesz pracować w przeglądarce albo zainstalować aplikację na Androida i zalogować się tym samym loginem.</p><a class="btn wide" href="${APK_URL}" target="_blank" rel="noopener">${icon('down', 17)}<span>Pobierz aplikację Android</span></a><button class="btn primary wide" type="button" data-act="enter-app">Przejdź do aplikacji</button>`;
+    app.innerHTML = `<main class="auth"><section class="auth-card">${logo}${body}</section><p class="auth-foot">OstavDesk · ${new Date().getFullYear()}</p></main>`;
+    document.title = 'OstavDesk — logowanie';
+    document.querySelector('.auth input')?.focus();
+  }
+  async function showInvite(token) {
+    authScreen('invite', { token, invite: null, error: 'Sprawdzanie zaproszenia…' });
+    try { authScreen('invite', { token, invite: await Cloud.inviteInfo(token) }); }
+    catch (e) { authScreen('invite', { token, error: e.message }); }
+  }
+  async function submitAuth(form) {
+    const d = Object.fromEntries(new FormData(form));
+    const box = form.parentElement.querySelector('.form-error');
+    const show = (m) => { box.textContent = m; box.hidden = false; };
+    const btn = form.querySelector('button[type=submit]');
+    if (d.password2 !== undefined && d.password !== d.password2) { show('Hasła nie są takie same.'); return; }
+    btn.disabled = true;
+    try {
+      const mode = form.dataset.mode;
+      if (mode === 'login') { await Cloud.login(d.login, d.password); await startCloud(); enterApp(); }
+      if (mode === 'recover') { await Cloud.recover(d.login, d.code, d.password); await startCloud(); enterApp(); }
+      if (mode === 'register') {
+        const r = await Cloud.register(d);
+        await startCloud(d.sample ? 'sample' : '');
+        authScreen('recovery-code', { code: r.recovery });
+      }
+      if (mode === 'invite') {
+        const r = await Cloud.acceptInvite(form.dataset.token, d.login ?? '', d.password);
+        history.replaceState(null, '', location.pathname);
+        await startCloud();
+        if (r.user.role === 'crew') authScreen('welcome-crew', { login: r.user.login }); else enterApp();
+      }
+    } catch (e) { show(e.message); btn.disabled = false; }
+  }
+  async function startCloud(fill = '') {
+    authScreen('login', { error: 'Wczytywanie danych firmy…' });
+    user = await Cloud.start(repository, onCloud);
+    modePref.set('cloud');
+    if (fill === 'sample') {
+      const company = user.company.name;
+      await repository.write((db) => { Object.keys(db).forEach((k) => delete db[k]); Object.assign(db, Ostav.seed(), { company }); });
+    }
+    applyUser();
+    state = await repository.read();
+  }
+  function applyUser() {
+    role = { admin: 'manager', manager: 'manager', office: 'office', crew: 'employee' }[user.role];
+    if (user.role === 'crew') employee = user.personId;
+    tourStep = -1;
+  }
+  function onCloud(e) {
+    if (e.type === 'status') { syncStatus = e.status; const chip = document.querySelector('.sidebar-bottom .demo-chip'); if (chip && state && !document.querySelector('.auth')) { const tmp = document.createElement('div'); tmp.innerHTML = `<div class="demo-chip sync-${syncStatus}">${icon(syncStatus === 'ok' ? 'check' : syncStatus === 'saving' ? 'refresh' : 'alert', 17)}<div><strong>${esc(user?.company.name ?? '')}</strong><small>${{ ok: 'Dane zsynchronizowane', saving: 'Zapisywanie…', offline: 'Brak internetu — zmiany czekają', error: 'Błąd synchronizacji — spróbujemy ponownie' }[syncStatus]}</small></div></div>`; chip.replaceWith(tmp.firstChild); } }
+    if (e.type === 'remote') { repository.read().then((data) => { state = data; if (document.querySelector('.auth')) return; if (modal.open) deferredRefresh = true; else render(); }); }
+    if (e.type === 'error') notify(e.message);
+    if (e.type === 'logout') { user = null; state = null; authScreen('login', { error: e.message }); }
+  }
+
+  // ---------- Administration ----------
+  let adminData = null;
+  function adminView() {
+    return `${heading('Administracja', 'Konta pracowników, zaproszenia, bezpieczeństwo i wykorzystanie miejsca.', button('Zaproś osobę', 'invite', 'plus', 'primary'))}<div id="admin-body">${adminData ? adminBody() : `<div class="panel panel-body"><p class="muted">Wczytywanie…</p></div>`}</div>`;
+  }
+  async function loadAdmin() {
+    try { adminData = await Cloud.users(); const box = document.querySelector('#admin-body'); if (box) box.innerHTML = adminBody(); }
+    catch (e) { const box = document.querySelector('#admin-body'); if (box) box.innerHTML = `<div class="panel panel-body"><p class="form-error">${esc(e.message)}</p></div>`; }
+  }
+  function adminBody() {
+    const { users, invites, log, usage } = adminData;
+    const pct = usage.quotaMb ? Math.min(100, usage.photosMb / usage.quotaMb * 100) : 0;
+    const personName = (id) => personFor(state, id)?.name ?? '';
+    const rows = users.map((u) => `<tr class="${u.active ? '' : 'off'}"><td><span class="assignee">${avatar(u.name, u.role === 'crew' ? 'teal' : u.role === 'office' ? 'blue' : 'purple')}<span><b>${esc(u.name)}</b><small>${esc(u.login)}</small></span></span></td><td data-label="Rola">${esc(roleNames[u.role])}${u.personId ? `<small>${esc(personName(u.personId))}</small>` : ''}</td><td data-label="Status">${u.active ? '<span class="sla ok">Aktywne</span>' : '<span class="sla late">Wyłączone</span>'}</td><td data-label="Ostatnio">${u.lastLogin ? stamp(u.lastLogin) : '—'}</td><td>${isAdmin() ? `<span class="row-actions">${button('Edytuj', 'edit-user', 'edit', '', `data-key="${esc(u.id)}"`)}${u.id !== user.id ? button('Link do hasła', 'reset-user', 'key', '', `data-key="${esc(u.id)}"`) : ''}</span>` : ''}</td></tr>`).join('');
+    return `<div class="mini-stats"><span><b>${users.filter((u) => u.active).length}</b>aktywnych kont</span><span><b>${invites.length}</b>oczekujących zaproszeń</span><span><b>${nf(usage.dataKb, 0)} KB</b>dane (${usage.records} rekordów)</span><span class="${pct > 85 ? 'late' : ''}"><b>${nf(usage.photosMb, 1)} / ${usage.quotaMb} MB</b>zdjęcia (${usage.photos})</span></div>
+      <div class="usage-bar"><i style="width:${pct}%"></i></div>
+      ${panel('Użytkownicy', `<div class="board-scroll"><table class="order-table users-table"><thead><tr><th>Osoba</th><th>Rola</th><th>Status</th><th>Ostatnie logowanie</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`)}
+      ${invites.length ? panel('Zaproszenia i linki do hasła', `<div class="notices">${invites.map((i) => `<div class="notice"><span class="tile amber">${icon(i.kind === 'reset' ? 'key' : 'mail', 17)}</span><span><b>${esc(i.name ?? '')}</b><small>${i.kind === 'reset' ? 'Zmiana hasła' : esc(roleNames[i.role] ?? '')} · ważne do ${stamp(i.expiresAt)}</small></span>${button('Anuluj', 'cancel-invite', 'x', '', `data-key="${esc(i.id)}"`)}</div>`).join('')}</div>`) : ''}
+      <div class="settings-grid">${panel('Bezpieczeństwo', `<div class="panel-body"><ul class="plain sec-list"><li>Hasła są zapisane w bazie tylko w postaci zaszyfrowanej (bcrypt).</li><li>Po 5 błędnych hasłach konto blokuje się na 15 minut.</li><li>Zaproszenia są jednorazowe i ważne 7 dni, linki do hasła — 2 dni.</li><li>Ekipa widzi i zmienia tylko swoje zlecenia; biuro nie zmienia ustawień.</li></ul>${isAdmin() ? `<div class="contact-actions">${button('Nowy kod odzyskiwania', 'new-recovery', 'key')}</div>` : ''}</div>`)}
+      ${panel('Dziennik bezpieczeństwa', `<ol class="timeline">${log.slice(0, 30).map((l) => `<li><b>${esc(l.text)}</b><small>${esc(l.user ?? 'system')} · ${stamp(l.at)}</small></li>`).join('')}</ol>`)}</div>`;
+  }
+  function inviteForm() {
+    const roles = isAdmin() ? ['crew', 'office', 'manager', 'admin'] : ['crew', 'office'];
+    const linked = new Set((adminData?.users ?? []).map((u) => u.personId).filter(Boolean));
+    dialog('Zaproś osobę', `<p class="muted small">Utworzymy jednorazowy link (ważny 7 dni). Wyślij go albo pokaż kod QR — osoba sama ustawi login i hasło.</p>
+      ${field('Rola', select('role', 'Rola', roles.map((r) => option(r, roleNames[r], 'crew')).join(''), true))}
+      ${field('Pracownik z zespołu (wymagany dla ekipy)', select('person', 'Pracownik', option('', '— wybierz —') + state.people.map((p) => option(p.id, `${p.name}${p.teamId ? ` · ${state.teams.find((t) => t.id === p.teamId)?.name ?? ''}` : ''}${linked.has(p.id) ? ' (ma już konto)' : ''}`)).join('') + option('__new', '+ Nowy pracownik…')))}
+      <div class="new-person" hidden><div class="form-grid">${field('Imię i nazwisko', input('newName', '', 'text', 'maxlength="100"'))}${field('Ekipa', select('newTeam', 'Ekipa', option('', 'Bez ekipy') + state.teams.map((t) => option(t.id, t.name)).join('')))}</div></div>
+      ${field('Imię i nazwisko (dla biura / kierownika)', input('name', '', 'text', 'maxlength="120"'))}`,
+      submitButton('Utwórz zaproszenie'), async (data) => {
+        const r = data.get('role');
+        let personId = data.get('person');
+        let name = String(data.get('name') || '').trim();
+        if (personId === '__new') {
+          const nn = String(data.get('newName') || '').trim();
+          if (!nn) throw new Error('Podaj imię i nazwisko nowego pracownika.');
+          let created = '';
+          state = await repository.write((db) => { created = actions.savePerson(db, { name: nn, title: r === 'crew' ? 'Technik' : roleNames[r], teamId: data.get('newTeam') }, null, actor()); });
+          personId = created;
+        }
+        if (personId) name = name || personFor(state, personId)?.name || '';
+        if (r === 'crew' && !personId) throw new Error('Wybierz pracownika z zespołu albo dodaj nowego.');
+        const inv = await Cloud.invite(name, r, personId);
+        await loadAdmin();
+        setTimeout(() => showLink('Zaproszenie gotowe', `${esc(name)} · ${esc(roleNames[r])}`, inviteLink(inv.token)), 50);
+      });
+  }
+  function showLink(title, who, url) {
+    dialog(title, `<p>${who}</p><div class="qr big center" id="link-qr">QR</div><div class="code-box small"><span class="link-text">${esc(url)}</span></div><p class="muted small">Link działa jeden raz. Osoba otwiera go na swoim telefonie, ustawia login i hasło, a potem może zalogować się w aplikacji.</p>`,
+      `${button('Kopiuj link', 'copy', 'reports', '', `data-text="${esc(url)}"`)}${navigator.share ? button('Wyślij…', 'share-link', 'share', 'primary', `data-text="${esc(url)}"`) : ''}`, null, true);
+    loadQr().then((qrcode) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); const el = document.querySelector('#link-qr'); if (el) el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }).catch(() => { const el = document.querySelector('#link-qr'); if (el) el.remove(); });
+  }
+  function userForm(u) {
+    dialog(`Konto: ${esc(u.name)}`, `<p class="muted small">${esc(u.login)}</p>${field('Rola', select('role', 'Rola', Object.entries(roleNames).map(([k, v]) => option(k, v, u.role)).join(''), true))}
+      ${field('Powiązany pracownik (dla ekipy)', select('person', 'Pracownik', option('', '— brak —', u.personId ?? '') + state.people.map((p) => option(p.id, p.name, u.personId ?? '')).join('')))}
+      <label class="check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Konto aktywne (wyłączenie natychmiast wylogowuje)</label>`,
+      submitButton('Zapisz'), async (data) => {
+        await Cloud.updateUser(u.id, data.get('role'), data.get('active') === 'on', data.get('person'));
+        await loadAdmin();
+        notify('Zapisano konto.');
+      });
+  }
+  function teamForm(t) {
+    dialog(t ? 'Edytuj ekipę' : 'Nowa ekipa', `<div class="form-grid">${field('Nazwa', input('name', t?.name ?? '', 'text', 'required maxlength="80" placeholder="np. Ekipa Montaż A"'))}${field('Specjalizacja', input('specialty', t?.specialty ?? '', 'text', 'maxlength="100"'))}</div>${field('Kolor', select('color', 'Kolor', option('blue', 'Niebieski', t?.color ?? 'blue') + option('teal', 'Zielony', t?.color) + option('purple', 'Fioletowy', t?.color), true))}`,
+      submitButton('Zapisz'), async (data) => { state = await repository.write((db) => actions.saveTeam(db, Object.fromEntries(data), t?.id, actor())); notify('Zapisano ekipę.'); });
+  }
+  function personForm(p) {
+    dialog(p ? 'Edytuj pracownika' : 'Nowy pracownik', `<div class="form-grid">${field('Imię i nazwisko', input('name', p?.name ?? '', 'text', 'required maxlength="100"'))}${field('Stanowisko', input('title', p?.title ?? 'Technik', 'text', 'required maxlength="60"'))}</div>
+      <div class="form-grid">${field('Telefon', input('phone', p?.phone ?? '', 'tel', 'maxlength="40"'))}${field('E-mail', input('email', p?.email ?? '', 'email', 'maxlength="120"'))}</div>${field('Ekipa', select('teamId', 'Ekipa', option('', 'Bez ekipy (biuro, kierownik)', p?.teamId ?? '') + state.teams.map((t) => option(t.id, t.name, p?.teamId ?? '')).join('')))}`,
+      submitButton('Zapisz'), async (data) => { state = await repository.write((db) => actions.savePerson(db, Object.fromEntries(data), p?.id, actor())); notify('Zapisano pracownika.'); });
+  }
+  function passwordForm() {
+    dialog('Zmień hasło', `${field('Obecne hasło', input('old', '', 'password', 'required autocomplete="current-password"'))}${field('Nowe hasło (min. 8 znaków)', input('new1', '', 'password', 'required minlength="8" autocomplete="new-password"'))}${field('Powtórz nowe hasło', input('new2', '', 'password', 'required minlength="8" autocomplete="new-password"'))}`,
+      submitButton('Zmień hasło'), async (data) => {
+        if (data.get('new1') !== data.get('new2')) throw new Error('Nowe hasła nie są takie same.');
+        await Cloud.changePassword(data.get('old'), data.get('new1'));
+        notify('Hasło zmienione. Inne urządzenia zostały wylogowane.');
+      });
+  }
+
   // ---------- App, links and QR ----------
   const qrLib = () => loadQr();
   function shareView() {
-    const demo = `${SITE}/app/`;
+    const demo = `${SITE}/app/#demo`;
     const version = inAndroid() && window.OstavAndroid.version ? window.OstavAndroid.version() : '';
     const box = (id, title, sub, url) => `<a class="panel qr-card" href="${url}" target="_blank" rel="noopener"><div class="qr big" id="${id}" data-url="${esc(url)}">QR</div><b>${title}</b><small>${sub}</small><span class="text-link">${esc(url.replace('https://', ''))}</span></a>`;
     return `${heading('Aplikacja i kody QR', 'Pokaż kod klientowi lub pracownikowi — zeskanuje go aparatem i od razu pobierze aplikację albo otworzy demo.', button('Skanuj kod QR', 'scan', 'scan', 'primary'))}
@@ -523,6 +694,8 @@
     scanDone = true;
     stopScan();
     if (modal.open) modal.close();
+    const inv = String(text).match(/#invite\/([\w]+)/);
+    if (inv && !cloud()) { showInvite(inv[1]); return; }
     const m = String(text).match(/(?:#eq\/|EQ:)([\w-]+)/);
     if (m && state.equipment.some((e) => e.id === m[1])) { showEquipment(m[1]); return; }
     if (/^https?:\/\//.test(text)) {
@@ -794,6 +967,7 @@
   }
 
   function orderForm(order, clientId = '', presetAssign, presetDate, presetEquipment = '') {
+    if (!state.clients.length) { notify('Najpierw dodaj klienta (Klienci → Nowy klient).'); location.hash = '#clients'; return; }
     const c = state.clients.find((item) => item.id === (order?.clientId ?? clientId)) ?? state.clients[0];
     const key = order?.id;
     dialog(order ? 'Edytuj zlecenie' : 'Nowe zlecenie', `
@@ -879,7 +1053,7 @@
         const img = new Image();
         img.src = url;
         await img.decode();
-        const scale = Math.min(1, 1440 / Math.max(img.naturalWidth, img.naturalHeight));
+        const scale = Math.min(1, (cloud() ? 1280 : 1440) / Math.max(img.naturalWidth, img.naturalHeight));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -887,9 +1061,9 @@
         context.fillStyle = '#fff';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', cloud() ? 0.72 : 0.84));
         if (!blob) throw new Error('Nie można zapisać obrazu.');
-        photos.push({ name: original.name, blob });
+        photos.push({ name: original.name, blob, pid: Ostav.uid() });
       } catch {
         throw new Error(`Nie można otworzyć zdjęcia ${original.name}. Użyj pliku JPG, PNG lub WebP.`);
       } finally {
@@ -986,7 +1160,8 @@
       });
     },
     photo(el) {
-      const source = images[Number(el.dataset.key)];
+      const source = el.dataset.remote ? el.querySelector('img')?.src : images[Number(el.dataset.key)];
+      if (!source) return;
       if (source) dialog(esc(el.dataset.name), `<img class="lightbox" src="${source}" alt="${esc(el.dataset.name)}">`, '', null, true);
     },
     plan(el, order) { const o = state.orders.find((item) => item.id === el.dataset.key); if (o) planForm(o); },
@@ -995,6 +1170,27 @@
     print() { printPage(); },
     'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
     scan() { openScanner(); },
+    auth(el) { authScreen(el.dataset.mode); },
+    'go-login'() { modePref.set(''); state = null; authScreen('login'); },
+    'open-demo'() { modePref.set('demo'); repository.configure({ mode: 'demo', key: 'state', onCommit: null }); role = prefs.get('role', 'manager'); repository.read().then((data) => { state = data; enterApp(); }); },
+    'enter-app'() { enterApp(); },
+    async logout() { await Cloud.logout(); user = null; modePref.set(''); repository.configure({ mode: 'demo', key: 'state', onCommit: null }); state = null; authScreen('login'); },
+    'change-password'() { passwordForm(); },
+    invite() { inviteForm(); },
+    'edit-user'(el) { const u = adminData?.users.find((x) => x.id === el.dataset.key); if (u) userForm(u); },
+    async 'reset-user'(el) {
+      const u = adminData?.users.find((x) => x.id === el.dataset.key);
+      try { const r = await Cloud.resetLink(u.id); await loadAdmin(); showLink('Link do zmiany hasła', `${esc(u.name)} · ważny 2 dni`, inviteLink(r.token)); } catch (e) { notify(e.message); }
+    },
+    async 'cancel-invite'(el) { try { await Cloud.cancelInvite(el.dataset.key); await loadAdmin(); notify('Anulowano.'); } catch (e) { notify(e.message); } },
+    async 'new-recovery'() {
+      try { const code = await Cloud.newRecovery(); dialog('Nowy kod odzyskiwania', `<p class="muted">Poprzedni kod przestał działać. Zapisz nowy:</p><div class="code-box"><b>${esc(code)}</b></div>`, button('Kopiuj', 'copy', 'reports', 'primary', `data-text="${esc(code)}"`), null); } catch (e) { notify(e.message); }
+    },
+    async copy(el) { try { await navigator.clipboard.writeText(el.dataset.text); notify('Skopiowano.'); } catch { notify('Zaznacz i skopiuj tekst ręcznie.'); } },
+    async 'share-link'(el) { try { await navigator.share({ title: 'OstavDesk', text: 'Zaproszenie do OstavDesk', url: el.dataset.text }); } catch { /* cancelled */ } },
+    'new-team'() { if (canManage()) teamForm(); },
+    'new-person'() { if (canManage()) personForm(); },
+    'edit-person'(el) { const p = personFor(state, el.dataset.key); if (p && canManage()) personForm(p); },
     'tour-start'() { menu = false; goTour(0); },
     'tour-go'(el) { goTour(Math.max(0, Math.min(tour.length - 1, tourStep + Number(el.dataset.offset)))); },
     'tour-close'() { tourStep = -1; prefs.set('tour', '-1'); try { localStorage.setItem('ostav-tour-seen', '1'); } catch { /* optional */ } render(); },
@@ -1020,7 +1216,7 @@
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-act]');
     if (!button) return;
-    interactions[button.dataset.act]?.(button, viewOrders().find((o) => o.id === button.dataset.key));
+    interactions[button.dataset.act]?.(button, state ? viewOrders().find((o) => o.id === button.dataset.key) : undefined);
   });
   document.addEventListener('change', (event) => {
     const item = event.target;
@@ -1033,6 +1229,7 @@
     }
     if (item.form?.id === 'dialog-form' && item.name === 'type' && item.form.elements.duration) item.form.elements.duration.value = state.settings.durations[item.value];
     if (item.id === 'scan-file') { scanPhoto(item); return; }
+    if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
     if (item.id === 'map-date') { mapDate = item.value || today(); render(); }
     if (item.id === 'stats-range') { statsRange = Number(item.value); render(); }
@@ -1050,6 +1247,7 @@
     document.querySelector('#order-results').innerHTML = orderResults();
   });
   document.addEventListener('submit', async (event) => {
+    if (event.target.id === 'auth-form') { event.preventDefault(); submitAuth(event.target); return; }
     if (event.target.id === 'filters') event.preventDefault();
     if (event.target.id !== 'settings-form') return;
     event.preventDefault();
@@ -1114,6 +1312,8 @@
     } catch (error) { notify(error.message); render(); }
   });
   window.addEventListener('hashchange', () => {
+    const inv = location.hash.match(/^#invite\/(\w+)/);
+    if (inv) { if (!cloud()) { state = null; showInvite(inv[1]); } return; }
     if (!state) return;
     takeEquipmentLink();
     menu = false;
@@ -1122,25 +1322,43 @@
     window.scrollTo(0, 0);
   });
 
-  repository.read().then((data) => {
-    state = data;
+  function enterApp() {
+    if (!state) return;
+    if (!cloud() && !personFor(state, employee)) employee = state.people[0]?.id ?? '';
+    if (cloud() && staff() && !personFor(state, employee)) { app.innerHTML = `<main class="auth"><section class="auth-card"><h1>Brak przypisania</h1><p class="muted">Twoje konto nie jest powiązane z pracownikiem w zespole firmy. Poproś administratora o przypisanie (Administracja → Edytuj).</p>${button('Wyloguj', 'logout', 'logout', 'wide')}</section></main>`; return; }
     takeEquipmentLink();
-    if (!personFor(state, employee)) employee = state.people[0].id;
     let seen = true;
     try { seen = Boolean(localStorage.getItem('ostav-tour-seen')); } catch { /* optional */ }
-    if (!seen && tourStep < 0 && !location.hash) { tourStep = 0; prefs.set('tour', '0'); role = 'manager'; prefs.set('role', role); }
+    if (!cloud() && !seen && tourStep < 0 && (!location.hash || location.hash === '#demo')) { tourStep = 0; prefs.set('tour', '0'); role = 'manager'; prefs.set('role', role); }
+    if (location.hash === '#demo') history.replaceState(null, '', '#dashboard');
     render();
+  }
+  async function boot() {
     if ('serviceWorker' in navigator && location.protocol !== 'file:' && !document.documentElement.hasAttribute('data-preview')) {
       navigator.serviceWorker.register('./sw.js').catch(() => { /* Core functionality remains available online. */ });
     }
     repository.subscribe(async () => {
+      if (!state) return;
       try {
         state = await repository.read();
         if (modal.open) deferredRefresh = true;
         else render();
       } catch { notify('Nie udało się odświeżyć danych.'); }
     });
-  }).catch((error) => {
+    const invite = location.hash.match(/^#invite\/(\w+)/);
+    if (invite) { await Cloud.logout().catch(() => {}); showInvite(invite[1]); return; }
+    if (Cloud.session()?.token) {
+      try { await startCloud(); enterApp(); }
+      catch (e) { user = null; state = null; authScreen('login', { error: e.message }); }
+      return;
+    }
+    const wantsDemo = location.hash === '#demo' || new URLSearchParams(location.search).has('demo');
+    if (wantsDemo) modePref.set('demo');
+    if (modePref.get() !== 'demo') { authScreen('login'); return; }
+    state = await repository.read();
+    enterApp();
+  }
+  boot().catch((error) => {
     app.innerHTML = `<div class="fatal-error"><h1>OstavDesk</h1><p>${esc(error.message || 'Nie można wczytać aplikacji.')}</p><button class="btn primary" id="retry">Spróbuj ponownie</button></div>`;
     document.querySelector('#retry').onclick = () => location.reload();
   });

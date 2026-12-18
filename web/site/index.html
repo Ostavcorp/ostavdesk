@@ -37,7 +37,7 @@
     .bar .btn { min-height: 40px; padding: 0 16px; }
     @media (max-width: 760px) { .bar nav { display: none; } .bar .btn { margin-left: auto; } }
   </style>
-  <header><div class="wrap bar"><a class="logo" href="#"><img src="app/icon-192.png" alt="">Ostav<span>Desk</span></a><nav><a href="#funkcje">Funkcje</a><a href="#jak">Jak to działa</a><a href="#ekrany">Ekrany</a><a href="#pobierz">Pobierz</a></nav><a class="btn main" href="app/">Otwórz demo</a></div></header>
+  <header><div class="wrap bar"><a class="logo" href="#"><img src="app/icon-192.png" alt="">Ostav<span>Desk</span></a><nav><a href="#funkcje">Funkcje</a><a href="#jak">Jak to działa</a><a href="#ekrany">Ekrany</a><a href="#pobierz">Pobierz</a></nav><a class="btn" href="app/">Zaloguj się</a><a class="btn main" href="app/#demo">Otwórz demo</a></div></header>
 
   <style>
     .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: center; padding: 64px 0 40px; }
@@ -56,7 +56,7 @@
     <div>
       <h1>Zlecenia, ekipy i raporty <em>w jednym miejscu</em></h1>
       <p>OstavDesk dla firm instalacyjnych i serwisowych: biuro planuje ekipy, ekipa w terenie wysyła raport ze zdjęciami i podpisem klienta, kierownik akceptuje — a system liczy SLA, koszty i marżę.</p>
-      <div class="cta"><a class="btn main" href="app/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 5 11 7-11 7V5Z"/></svg>Wypróbuj demo online</a><a class="btn" href="#pobierz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Aplikacja Android</a></div>
+      <div class="cta"><a class="btn main" href="app/#demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 5 11 7-11 7V5Z"/></svg>Wypróbuj demo online</a><a class="btn" href="#pobierz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Aplikacja Android</a></div>
       <div class="tags"><span>po polsku</span><span>działa na telefonie i komputerze</span><span>bez instalacji w przeglądarce</span></div>
     </div>
     <div class="shot"><img class="desk" src="img/dashboard.webp" alt="Panel kierownika OstavDesk" width="1200" height="750"><img class="phone" src="img/phone.webp" alt="Aplikacja ekipy na telefonie" width="390" height="844"></div>
@@ -138,10 +138,10 @@
     <div class="dl">
       <div class="qrs">
         <a class="qrbox" id="qr-apk-link"><div class="qr" id="qr-apk">QR</div><b>Aplikacja Android</b><small>Plik APK · Android 8+</small></a>
-        <a class="qrbox" href="app/"><div class="qr" id="qr-demo">QR</div><b>Demo online</b><small>Telefon lub komputer</small></a>
+        <a class="qrbox" href="app/#demo"><div class="qr" id="qr-demo">QR</div><b>Demo online</b><small>Telefon lub komputer</small></a>
       </div>
       <div class="release"><div class="ver"><b id="ver">OstavDesk</b><small id="ver-date"></small></div><ul id="notes"><li>Wczytywanie listy zmian…</li></ul>
-        <div class="cta"><a class="btn main" id="apk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Pobierz APK</a><a class="btn" href="app/">Otwórz demo</a></div>
+        <div class="cta"><a class="btn main" id="apk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Pobierz APK</a><a class="btn" href="app/#demo">Otwórz demo</a></div>
         <p class="note">Przy pierwszej instalacji Android zapyta o zgodę na instalację z tego źródła. Dane w wersji demonstracyjnej są przykładowe i zapisują się tylko na tym urządzeniu.</p></div>
     </div>
   </section>
@@ -150,12 +150,12 @@
     footer { border-top: 1px solid #0f3a4c; padding: 28px 0 40px; color: #6f98a4; font-size: .88rem; }
     footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
   </style>
-  <footer><div class="wrap"><span>© <span id="year"></span> Ostavcorp · OstavDesk</span><span><a href="app/">Demo</a> · <a href="#pobierz">Pobierz</a> · <a href="https://github.com/Ostavcorp/ostavdesk/releases">Wydania</a></span></div></footer>
+  <footer><div class="wrap"><span>© <span id="year"></span> Ostavcorp · OstavDesk</span><span><a href="app/">Zaloguj się</a> · <a href="app/#demo">Demo</a> · <a href="#pobierz">Pobierz</a> · <a href="https://github.com/Ostavcorp/ostavdesk/releases">Wydania</a></span></div></footer>
 
   <script>
   {
     const APK = 'https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk';
-    const DEMO = new URL('app/', location.href).href;
+    const DEMO = new URL('app/#demo', location.href).href;
     const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     const features = [
       ['#00e5ff', '<path d="M3 4h18v16H3zM3 9h18M9 9v11m6-11v11"/>', 'Dyspozytor ekip', 'Plan tygodnia i plan godzinowy, przeciąganie zleceń, wykrywanie konfliktów i obłożenie każdej ekipy.'],
