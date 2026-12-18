@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020b16">
+  <meta name="description" content="OstavDesk — zlecenia, ekipy i raporty w jednym miejscu.">
+  <title>OstavDesk — Panel operacyjny</title>
+  <meta name="claude:search" content="OstavDesk is a Polish-language demo app for managing installation and service crews. Users create jobs, plan crews on a weekly dispatcher board, submit photo reports with a client signature and approve them, then print an acceptance protocol. Dark sidebar, light work area, card-based field service management similar to a service desk or FSM tool.">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./calc.js"></script>
+  <script defer src="./domain.js"></script>
+  <script defer src="./cloud.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Przejdź do treści</a>
+  <div id="app"><p class="loading">Wczytywanie OstavDesk…</p></div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
