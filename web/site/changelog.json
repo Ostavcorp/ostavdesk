@@ -1,9 +1,9 @@
 {
   "notes": [
-    "Konta firmowe: rejestracja firmy, administrator, logowanie loginem i hasłem.",
-    "Zapraszanie pracowników jednorazowym linkiem lub kodem QR (bez e-maila), role: Administrator, Kierownik, Biuro, Ekipa.",
-    "Panel Administracja: użytkownicy, zmiana ról, wyłączanie kont, linki do zmiany hasła, kod odzyskiwania, dziennik bezpieczeństwa.",
-    "Wspólne dane firmy: biuro, kierownik i ekipy pracują na tych samych zleceniach (synchronizacja co 15 s), zdjęcia na serwerze.",
-    "Ekipa widzi i zmienia tylko swoje zlecenia. Wersja demo działa dalej bez logowania."
+    "Panel właściciela platformy: wszystkie firmy, liczba kont i zleceń, zajęte miejsce, ostatnia aktywność.",
+    "Właściciel może zablokować i odblokować firmę oraz zmienić jej limit zdjęć.",
+    "Rola „Ekipa” nazywa się teraz „Wykonawca”.",
+    "Nowy wygląd Administracji: karty ról, miejsce na serwerze, dziennik.",
+    "Poprawka: raport zapisany bez internetu nie ginie po zamknięciu i ponownym otwarciu aplikacji."
   ]
 }

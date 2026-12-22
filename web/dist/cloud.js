@@ -104,9 +104,13 @@
     repo.configure({ mode: 'cloud', key: `company:${companyId}`, onCommit: () => schedulePush() });
     const cached = await repo.get(repo.key);
     const meta = await repo.get(metaKey());
-    if (cached && meta && user.role !== 'crew') {
+    if (cached && meta) {
       rev = meta.rev; synced = new Map(meta.synced);
-      pull().catch(() => {});
+      if (user.role === 'crew') {
+        // Send edits made offline first; only then reload, because newly assigned orders need a full load.
+        await push();
+        if (status === 'ok') await fullLoad().catch((e) => { if (e.code !== 'OFFLINE') throw e; });
+      } else pull().catch(() => {});
     } else {
       await fullLoad();
     }
@@ -211,7 +215,7 @@
     }
   }
   function handleError(e) {
-    if (e.code === 'SESSION' || e.code === 'INACTIVE') { stop(); store.set('ostav-session', null); listeners.forEach((f) => f({ type: 'logout', message: e.message })); return; }
+    if (['SESSION', 'INACTIVE', 'BLOCKED'].includes(e.code)) { stop(); if (e.code !== 'BLOCKED') store.set('ostav-session', null); listeners.forEach((f) => f({ type: 'logout', message: e.message })); return; }
     setStatus(e.code === 'OFFLINE' ? 'offline' : 'error');
   }
   function stop() { stopped = true; clearTimeout(timer); }
@@ -233,9 +237,23 @@
     return photoCache.get(id);
   }
 
+  // ---------- Platform owner ----------
+  const ownerToken = () => store.get('ostav-owner')?.token;
+  async function ownerCall(name, args = {}) {
+    try { return await rpc(name, { p_token: ownerToken() ?? '', ...args }); }
+    catch (e) { if (e.code === 'SESSION') store.set('ostav-owner', null); throw e; }
+  }
+
   // ---------- Accounts ----------
   const api = {
     CloudError, rpc, session, token, status: () => status, start, stop, pull, push: schedulePush, photoUrl, toRecords,
+    ownerSession: () => store.get('ostav-owner'),
+    async ownerLogin(login, password) { const r = await rpc('desk_owner_login', { p_login: login, p_password: password }); store.set('ostav-owner', r); return r; },
+    async ownerSetup(code, name, login, password) { const r = await rpc('desk_owner_setup', { p_code: code, p_name: name, p_login: login, p_password: password }); store.set('ostav-owner', r); return r; },
+    async ownerLogout() { const t = ownerToken(); store.set('ostav-owner', null); if (t) await rpc('desk_owner_logout', { p_token: t }).catch(() => {}); },
+    ownerOverview: () => ownerCall('desk_owner_overview'),
+    ownerCompany: (id, blocked, reason, quota) => ownerCall('desk_owner_company', { p_company: id, p_blocked: blocked, p_reason: reason, p_quota: quota }),
+    ownerPassword: (oldPass, newPass) => ownerCall('desk_owner_password', { p_old: oldPass, p_new: newPass }),
     async register(fields) { return remember(await rpc('desk_register', { p_company: fields.company, p_name: fields.name, p_login: fields.login, p_password: fields.password })); },
     async login(login, password) { return remember(await rpc('desk_login', { p_login: login, p_password: password })); },
     async logout() { stop(); const t = token(); store.set('ostav-session', null); if (t) await rpc('desk_logout', { p_token: t }).catch(() => {}); },

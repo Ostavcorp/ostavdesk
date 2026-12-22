@@ -31,6 +31,9 @@
     admin: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
     logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3m-6 0 2 2"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    crown: '<path d="m3 7 4.5 4L12 4l4.500 7L21 7l-2 12H5L3 7Z"/>',
+    db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', chevron: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>',
@@ -149,12 +152,13 @@
   }
 
   function render() {
+    if (owner) { renderOwner(); return; }
     images.forEach((url) => URL.revokeObjectURL(url));
     images = [];
     const { page, id } = route();
     const active = { order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
     const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']], ['Więcej', ['share']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', [...(role === 'manager' ? ['analytics', 'settings'] : ['analytics']), ...(cloud() && ['admin', 'manager'].includes(user.role) ? ['admin'] : []), 'share']]];
-    const name = staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
+    const name = cloud() ? user.name : staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
     const views = { admin: adminView, share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
     app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
@@ -163,7 +167,7 @@
       <div class="sidebar-bottom">${cloud() ? `<div class="demo-chip sync-${syncStatus}">${icon(syncStatus === 'ok' ? 'check' : syncStatus === 'saving' ? 'refresh' : 'alert', 17)}<div><strong>${esc(user.company.name)}</strong><small>${{ ok: 'Dane zsynchronizowane', saving: 'Zapisywanie…', offline: 'Brak internetu — zmiany czekają', error: 'Błąd synchronizacji — spróbujemy ponownie' }[syncStatus]}</small></div></div>${button('Zmień hasło', 'change-password', 'key', 'side-btn')}${button('Wyloguj', 'logout', 'logout', 'side-btn')}` : `<div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Zaloguj / załóż firmę', 'go-login', 'key', 'side-btn')}${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}`}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
-      <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button>${cloud() ? `<span class="role-chip">${esc({ admin: 'Administrator', manager: 'Kierownik', office: 'Biuro', crew: 'Ekipa' }[user.role])}</span>` : `<button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Pracownik' }, role)}</select>${icon('down', 14)}</label>`}<div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
+      <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button>${cloud() ? `<span class="role-chip">${esc(roleNames[user.role])}</span>` : `<button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Wykonawca' }, role)}</select>${icon('down', 14)}</label>`}<div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
       <main id="content" tabindex="-1">${views[page](id)}</main></div>
       <nav class="tabbar" aria-label="Szybka nawigacja">${(staff() ? ['mine', 'calendar', 'reports'] : ['dashboard', 'board', 'orders', 'reports']).map((key) => `<a href="${routeLink(key)}" class="${key === active ? 'selected' : ''}">${icon(key === 'mine' ? 'brief' : key, 21)}<span>${labels[key]}</span></a>`).join('')}<button type="button" data-act="menu">${icon('menu', 21)}<span>Więcej</span></button></nav></div>${tourPanel()}`;
     document.title = `OstavDesk — ${labels[active]}`;
@@ -220,7 +224,7 @@
       const now = mine.find((o) => o.status === 'active') ?? mine.find((o) => !['review', 'closed'].includes(o.status));
       return `<a class="hero-crew" href="${routeLink('crew', t.id)}">${avatar(t.name.replace('Ekipa ', ''), t.color)}<span><b>${esc(t.name)}</b><small>${now ? `${esc(now.start)} · ${esc(now.title)}` : 'Brak zleceń na dziś'}</small><i class="bar"><i style="width:${mine.length ? done / mine.length * 100 : 0}%"></i></i></span><em>${done}/${mine.length}</em></a>`;
     }).join('');
-    return `<section class="hero"><div class="hero-copy"><span class="hero-date">${icon('calendar', 16)}${longDate(date)}</span><h1>${hello}, ${role === 'office' ? 'Biuro' : 'Ewa'}</h1><p>Dziś <b>${todays.length}</b> zleceń · <b>${stats[2][4].length}</b> w realizacji · <b>${pending.length}</b> raportów czeka na Ciebie.</p><div class="hero-actions">${newOrder()}<a class="btn ghost" href="#board">${icon('board', 17)}<span>Plan ekip</span></a></div></div>
+    return `<section class="hero"><div class="hero-copy"><span class="hero-date">${icon('calendar', 16)}${longDate(date)}</span><h1>${hello}, ${cloud() ? esc(user.name.split(' ')[0]) : role === 'office' ? 'Biuro' : 'Ewa'}</h1><p>Dziś <b>${todays.length}</b> zleceń · <b>${stats[2][4].length}</b> w realizacji · <b>${pending.length}</b> raportów czeka na Ciebie.</p><div class="hero-actions">${newOrder()}<a class="btn ghost" href="#board">${icon('board', 17)}<span>Plan ekip</span></a></div></div>
       <div class="hero-panel"><div class="hero-panel-head"><b>Ekipy dziś</b><small>wykonane / zaplanowane</small></div>${crewToday}</div></section>
       <div class="metrics">${stats.map(([label, key, symbol, tone, list]) => `<button class="metric" data-act="metric" data-key="${key}"><span class="metric-top"><span class="tile ${tone}">${icon(symbol, 21)}</span>${icon('chevron', 17)}</span><strong>${list.length}</strong><span>${label}</span></button>`).join('')}</div>
       ${canMoney() ? kpiStrip() : ''}
@@ -449,7 +453,7 @@
   }
 
   // ---------- Accounts: sign-in screens ----------
-  const roleNames = { admin: 'Administrator', manager: 'Kierownik', office: 'Biuro', crew: 'Ekipa (pracownik)' };
+  const roleNames = { admin: 'Administrator', manager: 'Kierownik', office: 'Biuro', crew: 'Wykonawca' };
   const inviteLink = (token) => `${SITE}/app/#invite/${token}`;
   function authScreen(mode, info = {}) {
     menu = false;
@@ -466,9 +470,13 @@
     if (mode === 'invite') body = info.invite ? `<h1>${info.invite.kind === 'reset' ? 'Nowe hasło' : 'Dołącz do firmy'}</h1><p class="muted">${info.invite.kind === 'reset' ? `Ustaw nowe hasło dla konta <b>${esc(info.invite.login)}</b> w firmie <b>${esc(info.invite.company)}</b>.` : `<b>${esc(info.invite.company)}</b> zaprasza: <b>${esc(info.invite.name)}</b> · ${esc(roleNames[info.invite.role] ?? '')}`}</p>${err}
       <form id="auth-form" data-mode="invite" data-token="${esc(info.token)}">${info.invite.kind === 'reset' ? '' : f('Wybierz login (np. imie.nazwisko)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">${info.invite.kind === 'reset' ? 'Zapisz hasło' : 'Utwórz konto'}</button></form>`
       : `<h1>Zaproszenie</h1>${err}<div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Przejdź do logowania</button></div>`;
+    if (mode === 'owner') body = `<span class="owner-chip">${icon('crown', 15)}Panel właściciela</span><h1>Logowanie właściciela</h1><p class="muted">Tylko dla osoby zarządzającej całą platformą OstavDesk.</p>${err}<form id="auth-form" data-mode="owner">${f('Login', 'login', 'text', 'required autocomplete="username" autocapitalize="none"')}${f('Hasło', 'password', 'password', 'required autocomplete="current-password"')}<button class="btn primary wide" type="submit">Zaloguj się</button></form>
+      <div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="owner-setup">Mam kod właściciela</button><button type="button" class="text-link linkish" data-act="leave-owner">Wróć</button></div>
+      <div class="auth-demo"><button type="button" class="btn wide" data-act="owner-preview">${icon('play', 17)}<span>Zobacz przykładowy panel</span></button></div>`;
+    if (mode === 'owner-setup') body = `<span class="owner-chip">${icon('crown', 15)}Panel właściciela</span><h1>Konto właściciela</h1><p class="muted">Wpisz jednorazowy kod z bazy (ważny 24 godziny). Tym samym sposobem ustawisz nowe hasło, jeśli je zapomnisz.</p>${err}<form id="auth-form" data-mode="owner-setup">${f('Kod właściciela', 'code', 'text', 'required placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"')}${f('Imię i nazwisko', 'name', 'text', 'required maxlength="120" autocomplete="name"')}${f('Login', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 10 znaków)', 'password', 'password', 'required minlength="10" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="10" autocomplete="new-password"')}<button class="btn primary wide" type="submit">Zapisz konto właściciela</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="owner">Mam już konto — zaloguj</button></div>`;
     if (mode === 'recovery-code') body = `<h1>Zapisz kod odzyskiwania</h1><p class="muted">Ten kod pozwoli odzyskać konto administratora, jeśli zapomnisz hasła. Pokazujemy go tylko raz — zrób zrzut ekranu lub zapisz w bezpiecznym miejscu.</p><div class="code-box"><b id="recovery-code">${esc(info.code)}</b>${button('Kopiuj', 'copy', 'reports', '', `data-text="${esc(info.code)}"`)}</div><button class="btn primary wide" type="button" data-act="enter-app">Zapisałem kod — przejdź do aplikacji</button>`;
     if (mode === 'welcome-crew') body = `<h1>Konto gotowe</h1><p class="muted">Twój login: <b>${esc(info.login)}</b>. Możesz pracować w przeglądarce albo zainstalować aplikację na Androida i zalogować się tym samym loginem.</p><a class="btn wide" href="${APK_URL}" target="_blank" rel="noopener">${icon('down', 17)}<span>Pobierz aplikację Android</span></a><button class="btn primary wide" type="button" data-act="enter-app">Przejdź do aplikacji</button>`;
-    app.innerHTML = `<main class="auth"><section class="auth-card">${logo}${body}</section><p class="auth-foot">OstavDesk · ${new Date().getFullYear()}</p></main>`;
+    app.innerHTML = `<main class="auth"><section class="auth-card">${logo}${body}</section><p class="auth-foot">OstavDesk · ${new Date().getFullYear()}${mode === 'login' ? ' · <button type="button" class="linkish foot-link" data-act="open-owner">Właściciel platformy</button>' : ''}</p></main>`;
     document.title = 'OstavDesk — logowanie';
     document.querySelector('.auth input')?.focus();
   }
@@ -486,6 +494,8 @@
     btn.disabled = true;
     try {
       const mode = form.dataset.mode;
+      if (mode === 'owner') { owner = (await Cloud.ownerLogin(d.login, d.password)).owner; await enterOwner(); }
+      if (mode === 'owner-setup') { owner = (await Cloud.ownerSetup(d.code, d.name, d.login, d.password)).owner; await enterOwner(); }
       if (mode === 'login') { await Cloud.login(d.login, d.password); await startCloud(); enterApp(); }
       if (mode === 'recover') { await Cloud.recover(d.login, d.code, d.password); await startCloud(); enterApp(); }
       if (mode === 'register') {
@@ -537,20 +547,122 @@
     const { users, invites, log, usage } = adminData;
     const pct = usage.quotaMb ? Math.min(100, usage.photosMb / usage.quotaMb * 100) : 0;
     const personName = (id) => personFor(state, id)?.name ?? '';
-    const rows = users.map((u) => `<tr class="${u.active ? '' : 'off'}"><td><span class="assignee">${avatar(u.name, u.role === 'crew' ? 'teal' : u.role === 'office' ? 'blue' : 'purple')}<span><b>${esc(u.name)}</b><small>${esc(u.login)}</small></span></span></td><td data-label="Rola">${esc(roleNames[u.role])}${u.personId ? `<small>${esc(personName(u.personId))}</small>` : ''}</td><td data-label="Status">${u.active ? '<span class="sla ok">Aktywne</span>' : '<span class="sla late">Wyłączone</span>'}</td><td data-label="Ostatnio">${u.lastLogin ? stamp(u.lastLogin) : '—'}</td><td>${isAdmin() ? `<span class="row-actions">${button('Edytuj', 'edit-user', 'edit', '', `data-key="${esc(u.id)}"`)}${u.id !== user.id ? button('Link do hasła', 'reset-user', 'key', '', `data-key="${esc(u.id)}"`) : ''}</span>` : ''}</td></tr>`).join('');
-    return `<div class="mini-stats"><span><b>${users.filter((u) => u.active).length}</b>aktywnych kont</span><span><b>${invites.length}</b>oczekujących zaproszeń</span><span><b>${nf(usage.dataKb, 0)} KB</b>dane (${usage.records} rekordów)</span><span class="${pct > 85 ? 'late' : ''}"><b>${nf(usage.photosMb, 1)} / ${usage.quotaMb} MB</b>zdjęcia (${usage.photos})</span></div>
-      <div class="usage-bar"><i style="width:${pct}%"></i></div>
+    const initials = (u) => avatar(u.name, u.role === 'crew' ? 'teal' : u.role === 'office' ? 'blue' : 'purple');
+    const rows = users.map((u) => `<tr class="${u.active ? '' : 'off'}"><td><span class="assignee">${initials(u)}<span><b>${esc(u.name)}</b><small>${esc(u.login)}</small></span></span></td><td data-label="Rola"><span class="role-tag ${u.role}">${esc(roleNames[u.role])}</span>${u.personId ? `<small>${esc(state.teams.find((t) => t.id === personFor(state, u.personId)?.teamId)?.name ?? personName(u.personId))}</small>` : ''}</td><td data-label="Status">${u.active ? '<span class="sla ok">Aktywne</span>' : '<span class="sla late">Wyłączone</span>'}</td><td data-label="Ostatnio">${u.lastLogin ? stamp(u.lastLogin) : '—'}</td><td>${isAdmin() ? `<span class="row-actions">${button('Edytuj', 'edit-user', 'edit', '', `data-key="${esc(u.id)}"`)}${u.id !== user.id ? button('Link do hasła', 'reset-user', 'key', '', `data-key="${esc(u.id)}"`) : ''}</span>` : ''}</td></tr>`).join('');
+    const levels = [['admin', 'admin', 'Zarządza firmą, kontami i ustawieniami'], ['manager', 'check', 'Kontroluje prace i akceptuje raporty'], ['office', 'orders', 'Tworzy zlecenia i planuje ekipy'], ['crew', 'tool', 'Wykonuje swoje zlecenia i wysyła raporty']];
+    return `<div class="admin-stack"><div class="level-grid">${levels.map(([r, ic, text]) => `<div class="level ${r}"><span class="level-icon">${icon(ic, 20)}</span><b>${users.filter((u) => u.active && u.role === r).length}</b><strong>${roleNames[r]}</strong><small>${text}</small></div>`).join('')}</div>
       ${panel('Użytkownicy', `<div class="board-scroll"><table class="order-table users-table"><thead><tr><th>Osoba</th><th>Rola</th><th>Status</th><th>Ostatnie logowanie</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`)}
       ${invites.length ? panel('Zaproszenia i linki do hasła', `<div class="notices">${invites.map((i) => `<div class="notice"><span class="tile amber">${icon(i.kind === 'reset' ? 'key' : 'mail', 17)}</span><span><b>${esc(i.name ?? '')}</b><small>${i.kind === 'reset' ? 'Zmiana hasła' : esc(roleNames[i.role] ?? '')} · ważne do ${stamp(i.expiresAt)}</small></span>${button('Anuluj', 'cancel-invite', 'x', '', `data-key="${esc(i.id)}"`)}</div>`).join('')}</div>`) : ''}
-      <div class="settings-grid">${panel('Bezpieczeństwo', `<div class="panel-body"><ul class="plain sec-list"><li>Hasła są zapisane w bazie tylko w postaci zaszyfrowanej (bcrypt).</li><li>Po 5 błędnych hasłach konto blokuje się na 15 minut.</li><li>Zaproszenia są jednorazowe i ważne 7 dni, linki do hasła — 2 dni.</li><li>Ekipa widzi i zmienia tylko swoje zlecenia; biuro nie zmienia ustawień.</li></ul>${isAdmin() ? `<div class="contact-actions">${button('Nowy kod odzyskiwania', 'new-recovery', 'key')}</div>` : ''}</div>`)}
-      ${panel('Dziennik bezpieczeństwa', `<ol class="timeline">${log.slice(0, 30).map((l) => `<li><b>${esc(l.text)}</b><small>${esc(l.user ?? 'system')} · ${stamp(l.at)}</small></li>`).join('')}</ol>`)}</div>`;
+      <div class="admin-two"><div class="admin-stack">${panel('Miejsce na serwerze', `<div class="panel-body"><div class="space-line"><b>${nf(usage.photosMb, 1)} MB</b><span>z ${usage.quotaMb} MB na zdjęcia</span></div><span class="meter ${pct > 95 ? 'over' : pct > 80 ? 'high' : ''}"><i style="width:${pct}%"></i></span><p class="muted small">Zdjęcia: ${usage.photos} · dane: ${nf(usage.dataKb, 0)} KB (${usage.records} rekordów)</p></div>`)}
+      ${panel('Bezpieczeństwo', `<div class="panel-body"><ul class="plain sec-list"><li>Hasła są zapisane w bazie tylko jako skrót (bcrypt).</li><li>Po 5 błędnych hasłach konto blokuje się na 15 minut.</li><li>Zaproszenia są jednorazowe i ważne 7 dni, linki do hasła — 2 dni.</li><li>Wykonawca widzi i zmienia tylko swoje zlecenia; biuro nie zmienia ustawień.</li></ul>${isAdmin() ? `<div class="contact-actions">${button('Nowy kod odzyskiwania', 'new-recovery', 'key')}</div>` : ''}</div>`)}</div>
+      ${panel('Dziennik bezpieczeństwa', `<ol class="timeline log-scroll">${log.slice(0, 30).map((l) => `<li><b>${esc(l.text)}</b><small>${esc(l.user ?? 'system')} · ${stamp(l.at)}</small></li>`).join('')}</ol>`)}</div></div>`;
+  }
+
+  // ---------- Platform owner (above all companies) ----------
+  const DB_LIMIT_MB = 500; // Supabase free plan, shared with the game
+  let owner = null, ownerData = null, ownerFilter = 'all', ownerQuery = '';
+  async function openOwner() {
+    Cloud.stop();
+    user = null; state = null; menu = false;
+    if (location.hash !== '#owner') history.replaceState(null, '', '#owner');
+    const saved = Cloud.ownerSession();
+    if (!saved?.token) { authScreen('owner'); return; }
+    owner = saved.owner;
+    await enterOwner();
+  }
+  async function enterOwner() {
+    history.replaceState(null, '', '#owner');
+    ownerData = null;
+    ownerFilter = 'all'; ownerQuery = '';
+    renderOwner();
+    await loadOwner();
+  }
+  async function leaveOwner() {
+    owner = null; ownerData = null;
+    history.replaceState(null, '', '#dashboard');
+    if (!Cloud.session()?.token) { authScreen('login'); return; }
+    try { await startCloud(); enterApp(); } catch (e) { user = null; state = null; authScreen('login', { error: e.message }); }
+  }
+  async function loadOwner() {
+    if (!owner || owner.preview) return;
+    try { ownerData = await Cloud.ownerOverview(); if (owner) renderOwner(); }
+    catch (e) {
+      if (e.code === 'SESSION') { owner = null; ownerData = null; authScreen('owner', { error: e.message }); return; }
+      if (ownerData) notify(e.message); else renderOwner(e.message);
+    }
+  }
+  function ownerSample() {
+    const at = (h) => new Date(Date.now() - h * 3600000).toISOString();
+    const c = (id, name, adminName, days, crew, orders, open, mb, hours, blocked) => ({ id, name, createdAt: at(days * 24), blockedAt: blocked ? at(30) : null, blockReason: blocked ? 'Brak płatności' : null, quotaMb: 150, admin: { name: adminName, login: 'admin' + id }, users: crew + 3, activeUsers: crew + 3, admins: 1, managers: 1, office: 1, crew, orders, openOrders: open, dataKb: orders * 1.1, photos: Math.round(mb * 5), photosMb: mb, lastActivity: at(hours) });
+    return { dbMb: 243, companies: [c('1', 'Klimat Serwis Sp. z o.o.', 'Ewa Sowa', 64, 12, 412, 38, 96.4, 0.3), c('2', 'Instal-Bud Wrocław', 'Marek Lis', 31, 6, 148, 21, 139.2, 5), c('3', 'Zielony Dach', 'Anna Kowal', 12, 4, 37, 9, 11.8, 27), c('4', 'Wod-Kan Express', 'Piotr Wilk', 88, 3, 64, 2, 40.1, 700, true)], log: [{ at: at(2), text: 'Logowanie właściciela' }, { at: at(30), text: 'Zablokowano firmę: Wod-Kan Express — Brak płatności' }, { at: at(200), text: 'Limit zdjęć Instal-Bud Wrocław: 100 → 150 MB' }] };
+  }
+  function ago(iso) {
+    if (!iso) return 'brak aktywności';
+    const min = Math.max(0, (Date.now() - Date.parse(iso)) / 60000);
+    if (min < 60) return min < 2 ? 'przed chwilą' : `${Math.round(min)} min temu`;
+    if (min < 1440) return `${Math.round(min / 60)} godz. temu`;
+    const d = Math.round(min / 1440);
+    return d === 1 ? 'wczoraj' : d < 60 ? `${d} dni temu` : stamp(iso).split(',')[0];
+  }
+  function ownerCompanies() {
+    const q = ownerQuery.trim().toLocaleLowerCase('pl');
+    const list = ownerData.companies.filter((c) => (ownerFilter === 'all' || (ownerFilter === 'blocked') === Boolean(c.blockedAt)) && (!q || `${c.name} ${c.admin?.name ?? ''} ${c.admin?.login ?? ''}`.toLocaleLowerCase('pl').includes(q)));
+    if (!ownerData.companies.length) return `<div class="panel">${empty('Nie ma jeszcze żadnej firmy. Pojawi się tutaj, gdy klient założy konto.', 'clients')}</div>`;
+    if (!list.length) return `<div class="panel">${empty('Brak firm pasujących do wyszukiwania.', 'clients')}</div>`;
+    return `<div class="company-grid">${list.map((c) => {
+      const pct = c.quotaMb ? Math.min(100, c.photosMb / c.quotaMb * 100) : 0;
+      return `<article class="panel company ${c.blockedAt ? 'blocked' : ''}"><header>${avatar(c.name, 'blue')}<div><h3>${esc(c.name)}</h3><small>od ${longDate(new Date(c.createdAt).toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' }))}</small></div>${c.blockedAt ? '<span class="sla late">Zablokowana</span>' : '<span class="sla ok">Aktywna</span>'}</header>
+        ${c.blockedAt && c.blockReason ? `<p class="block-note">${icon('lock', 15)}<span>${esc(c.blockReason)}</span></p>` : ''}
+        <div class="company-numbers"><span><b>${c.activeUsers}</b><small>aktywne konta</small></span><span><b>${c.orders}</b><small>zlecenia</small></span><span><b>${c.openOrders}</b><small>otwarte</small></span></div>
+        <div class="company-space"><div><small>Zdjęcia</small><small>${nf(c.photosMb, 1)} / ${c.quotaMb} MB</small></div><span class="meter ${pct > 95 ? 'over' : pct > 80 ? 'high' : ''}"><i style="width:${pct}%"></i></span></div>
+        <footer><div><small>Administrator</small><b>${esc(c.admin?.name ?? '—')}</b><small>${esc(c.admin?.login ?? '')} · ${ago(c.lastActivity)}</small></div>${button('Zarządzaj', 'owner-company', 'settings', '', `data-key="${esc(c.id)}"`)}</footer></article>`;
+    }).join('')}</div>`;
+  }
+  function renderOwner(error = '') {
+    const top = `<header class="owner-top"><div class="auth-logo"><img src="icon-192.png" alt="" onerror="this.remove()"><b>Ostav<span>Desk</span></b></div><span class="owner-chip">${icon('crown', 15)}<span>Właściciel</span></span><div class="owner-actions">${owner.preview ? '' : `${button('Odśwież', 'owner-refresh', 'refresh', '', 'aria-label="Odśwież"')}${button('Hasło', 'owner-password', 'key', '', 'aria-label="Zmień hasło"')}`}${button(owner.preview ? 'Zamknij' : 'Wyloguj', 'owner-logout', 'logout', '', `aria-label="${owner.preview ? 'Zamknij' : 'Wyloguj'}"`)}</div></header>`;
+    document.title = 'OstavDesk — panel właściciela';
+    if (!ownerData) { app.innerHTML = `<div class="owner">${top}<main><div class="panel panel-body">${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : '<p class="muted">Wczytywanie firm…</p>'}</div></main></div>`; return; }
+    const { companies, log, dbMb } = ownerData;
+    const sum = (key) => companies.reduce((n, c) => n + Number(c[key] ?? 0), 0);
+    const blocked = companies.filter((c) => c.blockedAt).length;
+    const dbPct = Math.min(100, dbMb / DB_LIMIT_MB * 100);
+    const tile = (ic, value, label, extra = '') => `<div class="metric"><span class="metric-top"><span class="tile">${icon(ic, 20)}</span></span><strong>${value}</strong>${extra}<span>${label}</span></div>`;
+    const tabs = [['all', 'Wszystkie', companies.length], ['active', 'Aktywne', companies.length - blocked], ['blocked', 'Zablokowane', blocked]];
+    app.innerHTML = `<div class="owner">${top}<main id="content" tabindex="-1">
+      ${owner.preview ? `<p class="preview-note">${icon('info', 16)}<span>Przykładowe dane. Prawdziwe firmy zobaczysz po zalogowaniu.</span></p>` : ''}
+      ${heading('Panel właściciela', 'Wszystkie firmy korzystające z OstavDesk. Widzisz liczby i kontakt do administratora, bez treści zleceń i zdjęć klientów.')}
+      <div class="metrics">${tile('clients', companies.length, 'Firmy')}${tile('team', sum('activeUsers'), 'Aktywne konta')}${tile('orders', sum('orders'), 'Zlecenia')}${tile('db', `${nf(dbMb, 0)} MB`, `Baza z ${DB_LIMIT_MB} MB, wspólna z grą`, `<div class="meter ${dbPct > 95 ? 'over' : dbPct > 80 ? 'high' : ''}"><i style="width:${dbPct}%"></i></div>`)}</div>
+      <div class="owner-tools"><div class="tabs" role="group" aria-label="Filtr firm">${tabs.map(([v, l, n]) => `<button type="button" class="${ownerFilter === v ? 'selected' : ''}" aria-pressed="${ownerFilter === v}" data-act="owner-filter" data-value="${v}">${l} ${n}</button>`).join('')}</div><input id="owner-search" type="search" placeholder="Szukaj firmy lub administratora" aria-label="Szukaj firmy" value="${esc(ownerQuery)}"></div>
+      <div id="owner-list">${ownerCompanies()}</div>
+      ${panel('Dziennik właściciela', log.length ? `<ol class="timeline log-scroll">${log.map((l) => `<li><b>${esc(l.text)}</b><small>${stamp(l.at)}</small></li>`).join('')}</ol>` : empty('Brak wpisów.', 'reports'))}
+      </main></div>`;
+  }
+  function ownerCompanyForm(c) {
+    const row = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
+    dialog(esc(c.name), `<dl class="company-facts">${row('Administrator', `${esc(c.admin?.name ?? '—')} (${esc(c.admin?.login ?? '')})`)}${row('Aktywne konta', `administratorzy ${c.admins}, kierownicy ${c.managers}, biuro ${c.office}, wykonawcy ${c.crew}`)}${row('Zlecenia', `${c.orders}, w tym otwarte ${c.openOrders}`)}${row('Miejsce', `zdjęcia ${nf(c.photosMb, 1)} MB (${c.photos}), dane ${nf(c.dataKb, 0)} KB`)}${row('Ostatnia aktywność', c.lastActivity ? stamp(c.lastActivity) : '—')}</dl>
+      <div class="form-grid">${field('Dostęp firmy', select('blocked', 'Dostęp', option('no', 'Aktywny', c.blockedAt ? 'yes' : 'no') + option('yes', 'Zablokowany', c.blockedAt ? 'yes' : 'no'), true))}${field('Limit zdjęć (MB)', input('quota', c.quotaMb, 'number', 'min="10" max="100000" step="10" required'))}</div>
+      <div class="block-reason" ${c.blockedAt ? '' : 'hidden'}>${field('Powód blokady (zobaczą go pracownicy firmy)', input('reason', c.blockReason ?? '', 'text', 'maxlength="200" placeholder="np. Brak płatności"'))}<p class="muted small">Blokada działa od razu: nikt z firmy nie zaloguje się ani nie zapisze zmian. Dane zostają i wrócą po odblokowaniu.</p></div>`,
+      submitButton('Zapisz'), async (data) => {
+        const blocked = data.get('blocked') === 'yes', reason = String(data.get('reason') ?? '').trim(), quota = Number(data.get('quota'));
+        if (owner.preview) Object.assign(c, { blockedAt: blocked ? c.blockedAt ?? new Date().toISOString() : null, blockReason: blocked ? reason : null, quotaMb: quota });
+        else { await Cloud.ownerCompany(c.id, blocked, reason, quota); await loadOwner(); }
+        notify('Zapisano ustawienia firmy.');
+      });
+  }
+  function ownerPasswordForm() {
+    dialog('Zmień hasło właściciela', `${field('Obecne hasło', input('old', '', 'password', 'required autocomplete="current-password"'))}${field('Nowe hasło (min. 10 znaków)', input('new1', '', 'password', 'required minlength="10" autocomplete="new-password"'))}${field('Powtórz nowe hasło', input('new2', '', 'password', 'required minlength="10" autocomplete="new-password"'))}`,
+      submitButton('Zmień hasło'), async (data) => {
+        if (data.get('new1') !== data.get('new2')) throw new Error('Nowe hasła nie są takie same.');
+        await Cloud.ownerPassword(data.get('old'), data.get('new1'));
+        notify('Hasło zmienione. Inne urządzenia zostały wylogowane.');
+      });
   }
   function inviteForm() {
     const roles = isAdmin() ? ['crew', 'office', 'manager', 'admin'] : ['crew', 'office'];
     const linked = new Set((adminData?.users ?? []).map((u) => u.personId).filter(Boolean));
     dialog('Zaproś osobę', `<p class="muted small">Utworzymy jednorazowy link (ważny 7 dni). Wyślij go albo pokaż kod QR — osoba sama ustawi login i hasło.</p>
       ${field('Rola', select('role', 'Rola', roles.map((r) => option(r, roleNames[r], 'crew')).join(''), true))}
-      ${field('Pracownik z zespołu (wymagany dla ekipy)', select('person', 'Pracownik', option('', '— wybierz —') + state.people.map((p) => option(p.id, `${p.name}${p.teamId ? ` · ${state.teams.find((t) => t.id === p.teamId)?.name ?? ''}` : ''}${linked.has(p.id) ? ' (ma już konto)' : ''}`)).join('') + option('__new', '+ Nowy pracownik…')))}
+      ${field('Pracownik z zespołu (wymagany dla wykonawcy)', select('person', 'Pracownik', option('', '— wybierz —') + state.people.map((p) => option(p.id, `${p.name}${p.teamId ? ` · ${state.teams.find((t) => t.id === p.teamId)?.name ?? ''}` : ''}${linked.has(p.id) ? ' (ma już konto)' : ''}`)).join('') + option('__new', '+ Nowy pracownik…')))}
       <div class="new-person" hidden><div class="form-grid">${field('Imię i nazwisko', input('newName', '', 'text', 'maxlength="100"'))}${field('Ekipa', select('newTeam', 'Ekipa', option('', 'Bez ekipy') + state.teams.map((t) => option(t.id, t.name)).join('')))}</div></div>
       ${field('Imię i nazwisko (dla biura / kierownika)', input('name', '', 'text', 'maxlength="120"'))}`,
       submitButton('Utwórz zaproszenie'), async (data) => {
@@ -578,7 +690,7 @@
   }
   function userForm(u) {
     dialog(`Konto: ${esc(u.name)}`, `<p class="muted small">${esc(u.login)}</p>${field('Rola', select('role', 'Rola', Object.entries(roleNames).map(([k, v]) => option(k, v, u.role)).join(''), true))}
-      ${field('Powiązany pracownik (dla ekipy)', select('person', 'Pracownik', option('', '— brak —', u.personId ?? '') + state.people.map((p) => option(p.id, p.name, u.personId ?? '')).join('')))}
+      ${field('Powiązany pracownik (dla wykonawcy)', select('person', 'Pracownik', option('', '— brak —', u.personId ?? '') + state.people.map((p) => option(p.id, p.name, u.personId ?? '')).join('')))}
       <label class="check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Konto aktywne (wyłączenie natychmiast wylogowuje)</label>`,
       submitButton('Zapisz'), async (data) => {
         await Cloud.updateUser(u.id, data.get('role'), data.get('active') === 'on', data.get('person'));
@@ -876,7 +988,7 @@
       ${panel('Czasy SLA (godziny robocze)', `<div class="panel-body"><table class="order-table sla-table"><thead><tr><th>Priorytet</th><th>Reakcja</th><th>Realizacja</th></tr></thead><tbody>${Object.entries(priorities).map(([p, n]) => `<tr><td>${prioTag(p)}</td><td>${input(`react_${p}`, st.sla[p].react, 'number', `min="0.25" step="0.25" required aria-label="Reakcja ${n}"`)}</td><td>${input(`fix_${p}`, st.sla[p].fix, 'number', `min="0.25" step="0.25" required aria-label="Realizacja ${n}"`)}</td></tr>`).join('')}</tbody></table><p class="muted small">Umowa Premium skraca te czasy o połowę. Liczone bez weekendów i świąt ustawowych w Polsce.</p></div>`)}
       ${panel('Domyślny czas prac (h)', `<div class="panel-body"><div class="form-grid five">${Object.entries(types).map(([t, n]) => field(n, input(`dur_${t}`, st.durations[t], 'number', 'min="0.25" max="24" step="0.25" required'))).join('')}</div></div>`)}
       <div class="settings-save">${submitButton('Zapisz ustawienia')}<p class="form-error" role="alert" hidden></p></div></form>
-      ${panel('Uprawnienia ról', `<div class="board-scroll"><table class="order-table roles-table"><thead><tr><th>Funkcja</th><th>Kierownik</th><th>Biuro</th><th>Ekipa</th></tr></thead><tbody>${matrix.map(([n, ...r]) => `<tr><td>${n}</td>${r.map((v) => `<td class="num">${v ? `<span class="check-icon">${icon('check', 14)}</span>` : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
+      ${panel('Uprawnienia ról', `<div class="board-scroll"><table class="order-table roles-table"><thead><tr><th>Funkcja</th><th>Kierownik</th><th>Biuro</th><th>Wykonawca</th></tr></thead><tbody>${matrix.map(([n, ...r]) => `<tr><td>${n}</td>${r.map((v) => `<td class="num">${v ? `<span class="check-icon">${icon('check', 14)}</span>` : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
       ${panel('Dziennik zmian', state.audit.length ? `<ol class="timeline">${state.audit.slice(0, 40).map((a) => `<li><b>${esc(a.text)}</b><small>${esc(a.by)} · ${stamp(a.at)}</small></li>`).join('')}</ol>` : empty('Brak zapisanych zmian.', 'settings'), '', 'Ostatnie 40 operacji')}`;
   }
 
@@ -1171,6 +1283,14 @@
     'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
     scan() { openScanner(); },
     auth(el) { authScreen(el.dataset.mode); },
+    'open-owner'() { openOwner(); },
+    'leave-owner'() { leaveOwner(); },
+    'owner-preview'() { owner = { name: 'Jan Przykładowy', login: 'wlasciciel', preview: true }; ownerData = ownerSample(); renderOwner(); },
+    async 'owner-logout'() { if (!owner?.preview) await Cloud.ownerLogout(); owner = null; ownerData = null; authScreen('owner'); },
+    async 'owner-refresh'() { await loadOwner(); if (owner) notify('Odświeżono dane.'); },
+    'owner-filter'(el) { ownerFilter = el.dataset.value; renderOwner(); },
+    'owner-company'(el) { const c = ownerData?.companies.find((x) => x.id === el.dataset.key); if (c) ownerCompanyForm(c); },
+    'owner-password'() { ownerPasswordForm(); },
     'go-login'() { modePref.set(''); state = null; authScreen('login'); },
     'open-demo'() { modePref.set('demo'); repository.configure({ mode: 'demo', key: 'state', onCommit: null }); role = prefs.get('role', 'manager'); repository.read().then((data) => { state = data; enterApp(); }); },
     'enter-app'() { enterApp(); },
@@ -1228,6 +1348,7 @@
       else location.hash = next;
     }
     if (item.form?.id === 'dialog-form' && item.name === 'type' && item.form.elements.duration) item.form.elements.duration.value = state.settings.durations[item.value];
+    if (item.name === 'blocked' && item.form?.id === 'dialog-form') { item.form.querySelector('.block-reason').hidden = item.value !== 'yes'; return; }
     if (item.id === 'scan-file') { scanPhoto(item); return; }
     if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
@@ -1286,6 +1407,11 @@
     activeModal = null;
     if (deferredRefresh) { deferredRefresh = false; render(); }
   });
+  document.addEventListener('input', (event) => {
+    if (event.target.id !== 'owner-search' || !ownerData) return;
+    ownerQuery = event.target.value;
+    document.querySelector('#owner-list').innerHTML = ownerCompanies();
+  });
   document.addEventListener('dragstart', (event) => {
     const card = event.target.closest?.('[data-drag]');
     if (card) { event.dataTransfer.setData('text/plain', card.dataset.drag); event.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); }
@@ -1312,6 +1438,8 @@
     } catch (error) { notify(error.message); render(); }
   });
   window.addEventListener('hashchange', () => {
+    if (location.hash === '#owner') { if (!owner) openOwner(); return; }
+    if (owner) return;
     const inv = location.hash.match(/^#invite\/(\w+)/);
     if (inv) { if (!cloud()) { state = null; showInvite(inv[1]); } return; }
     if (!state) return;
@@ -1345,6 +1473,7 @@
         else render();
       } catch { notify('Nie udało się odświeżyć danych.'); }
     });
+    if (location.hash === '#owner') { await openOwner(); return; }
     const invite = location.hash.match(/^#invite\/(\w+)/);
     if (invite) { await Cloud.logout().catch(() => {}); showInvite(invite[1]); return; }
     if (Cloud.session()?.token) {
