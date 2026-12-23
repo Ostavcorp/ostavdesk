@@ -105,6 +105,27 @@ create table if not exists desk.owner_log (
   at timestamptz not null default now(),
   text text not null
 );
+-- Several managers on our side: the main one adds and switches off the others.
+alter table desk.owners add column if not exists is_main boolean not null default false;
+alter table desk.owners add column if not exists active boolean not null default true;
+alter table desk.owner_log add column if not exists who text;
+create table if not exists desk.owner_invites (
+  token_hash text primary key,
+  name text not null,
+  owner_id uuid references desk.owners(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create table if not exists desk.platform (
+  id boolean primary key default true check (id),
+  contact_email text
+);
+insert into desk.platform(id) values (true) on conflict do nothing;
+alter table desk.companies add column if not exists contact_name text;
+alter table desk.companies add column if not exists contact_email text;
+alter table desk.companies add column if not exists contact_phone text;
+alter table desk.companies add column if not exists tax_id text;
+alter table desk.owner_invites enable row level security;
+alter table desk.platform enable row level security;
 alter table desk.owners enable row level security;
 alter table desk.owner_sessions enable row level security;
 alter table desk.owner_setup enable row level security;
@@ -138,7 +159,7 @@ declare c desk.companies;
 begin
   select * into c from desk.companies where id = p_company;
   if c.blocked_at is not null then
-    perform desk.fail('BLOCKED', 'Dostęp firmy jest zablokowany przez właściciela OstavDesk.' || coalesce(' Powód: ' || c.block_reason, ''));
+    perform desk.fail('BLOCKED', 'Dostęp firmy jest zablokowany przez OstavDesk.' || coalesce(' Powód: ' || c.block_reason, ''));
   end if;
 end $$;
 
@@ -193,20 +214,9 @@ begin
 end $$;
 
 -- ---------- Public API (called by the app with the publishable key) ----------
-create or replace function public.desk_register(p_company text, p_name text, p_login text, p_password text)
-returns jsonb language plpgsql volatile security definer set search_path = '' as $$
-declare c uuid; u desk.users; recovery text := upper(substr(encode(extensions.gen_random_bytes(10), 'hex'), 1, 16)); l text := desk.clean_login(p_login);
-begin
-  perform desk.check_password(p_password);
-  if length(trim(coalesce(p_company, ''))) < 2 then perform desk.fail('COMPANY', 'Podaj nazwę firmy.'); end if;
-  if length(trim(coalesce(p_name, ''))) < 2 then perform desk.fail('NAME', 'Podaj imię i nazwisko.'); end if;
-  if exists (select 1 from desk.users where login = l) then perform desk.fail('LOGIN_TAKEN', 'Ten login jest już zajęty.'); end if;
-  if (select count(*) from desk.companies where created_at > now() - interval '1 hour') >= 20 then perform desk.fail('LIMIT', 'Za dużo nowych firm. Spróbuj za godzinę.'); end if;
-  insert into desk.companies(name, recovery_hash) values (trim(p_company), extensions.crypt(recovery, extensions.gen_salt('bf', 8))) returning id into c;
-  insert into desk.users(company_id, login, name, role, pass_hash) values (c, l, trim(p_name), 'admin', extensions.crypt(p_password, extensions.gen_salt('bf', 10))) returning * into u;
-  perform desk.note(c, u.id, 'Utworzono firmę i konto administratora');
-  return jsonb_build_object('token', desk.start_session(u.id), 'user', desk.user_json(u), 'recovery', substr(recovery, 1, 4) || '-' || substr(recovery, 5, 4) || '-' || substr(recovery, 9, 4) || '-' || substr(recovery, 13, 4));
-end $$;
+-- Companies do not register themselves: managers create them in the web panel and send a one-time link.
+drop function if exists public.desk_register(text, text, text, text);
+drop function if exists public.desk_owner_company(text, uuid, boolean, text, int);
 
 create or replace function public.desk_login(p_login text, p_password text)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -283,12 +293,14 @@ begin
   delete from desk.invites where id = p_id and company_id = u.company_id and used_at is null;
 end $$;
 
-create or replace function public.desk_invite_info(p_invite text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function public.desk_invite_info(p_invite text) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare i desk.invites;
 begin
   select * into i from desk.invites where token_hash = desk.hash_token(coalesce(p_invite, '')) and used_at is null and expires_at > now();
   if i.id is null then perform desk.fail('INVITE', 'Link jest nieważny lub wygasł. Poproś administratora o nowy.'); end if;
-  return jsonb_build_object('kind', i.kind, 'role', i.role, 'name', coalesce(i.name, (select name from desk.users where id = i.user_id)),
+  perform desk.check_blocked(i.company_id);
+  return jsonb_build_object('firstAdmin', i.kind = 'invite' and i.role = 'admin' and not exists (select 1 from desk.users where company_id = i.company_id),
+    'kind', i.kind, 'role', i.role, 'name', coalesce(i.name, (select name from desk.users where id = i.user_id)),
     'login', (select login from desk.users where id = i.user_id), 'company', (select name from desk.companies where id = i.company_id));
 end $$;
 
@@ -451,8 +463,8 @@ begin
   return encode(b, 'base64');
 end $$;
 
--- ---------- Platform owner ----------
--- Run in the SQL Editor to create the owner account or to reset its password: select desk.owner_setup_code();
+-- ---------- Platform managers (web panel) ----------
+-- Run in the SQL Editor to create the main manager account or to reset its password: select desk.owner_setup_code();
 create or replace function desk.owner_setup_code() returns text language plpgsql volatile security definer set search_path = '' as $$
 declare r text := upper(encode(extensions.gen_random_bytes(10), 'hex'));
 begin
@@ -461,9 +473,10 @@ begin
   return substr(r, 1, 5) || '-' || substr(r, 6, 5) || '-' || substr(r, 11, 5) || '-' || substr(r, 16, 5);
 end $$;
 
-create or replace function desk.owner_note(p_text text) returns void language plpgsql volatile security definer set search_path = '' as $$
+drop function if exists desk.owner_note(text);
+create or replace function desk.owner_note(p_who text, p_text text) returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
-  insert into desk.owner_log(text) values (left(p_text, 300));
+  insert into desk.owner_log(who, text) values (p_who, left(p_text, 300));
   delete from desk.owner_log where id < (select min(id) from (select id from desk.owner_log order by id desc limit 500) t);
 end $$;
 
@@ -471,8 +484,15 @@ create or replace function desk.owner_auth(p_token text) returns desk.owners lan
 declare o desk.owners;
 begin
   select w.* into o from desk.owner_sessions s join desk.owners w on w.id = s.owner_id
-   where s.token_hash = desk.hash_token(coalesce(p_token, '')) and s.expires_at > now();
-  if o.id is null then perform desk.fail('SESSION', 'Sesja właściciela wygasła. Zaloguj się ponownie.'); end if;
+   where s.token_hash = desk.hash_token(coalesce(p_token, '')) and s.expires_at > now() and w.active;
+  if o.id is null then perform desk.fail('SESSION', 'Sesja wygasła. Zaloguj się ponownie.'); end if;
+  return o;
+end $$;
+
+create or replace function desk.owner_main(p_token text) returns desk.owners language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_auth(p_token);
+begin
+  if not o.is_main then perform desk.fail('FORBIDDEN', 'Tę zmianę może zrobić tylko główny zarządzający.'); end if;
   return o;
 end $$;
 
@@ -485,26 +505,36 @@ begin
   return t;
 end $$;
 
--- First use creates the owner; later uses set a new login, name and password for the same owner.
+create or replace function desk.owner_json(o desk.owners) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', o.id, 'name', o.name, 'login', o.login, 'main', o.is_main, 'active', o.active, 'lastLogin', o.last_login)
+$$;
+
+create or replace function desk.owner_check_password(p text) returns void language plpgsql set search_path = '' as $$
+begin
+  perform desk.check_password(p);
+  if length(p) < 10 then perform desk.fail('PASSWORD', 'Hasło musi mieć co najmniej 10 znaków.'); end if;
+end $$;
+
+-- First use creates the main manager; later uses set a new login, name and password for the same account.
 create or replace function public.desk_owner_setup(p_code text, p_name text, p_login text, p_password text)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare o desk.owners; l text := desk.clean_login(p_login);
 begin
-  perform desk.check_password(p_password);
-  if length(p_password) < 10 then perform desk.fail('PASSWORD', 'Hasło właściciela musi mieć co najmniej 10 znaków.'); end if;
+  perform desk.owner_check_password(p_password);
   if length(trim(coalesce(p_name, ''))) < 2 then perform desk.fail('NAME', 'Podaj imię i nazwisko.'); end if;
   delete from desk.owner_setup where code_hash = desk.hash_token(upper(regexp_replace(coalesce(p_code, ''), '[^0-9A-Za-z]', '', 'g'))) and expires_at > now();
   if not found then perform desk.fail('CODE', 'Kod jest nieprawidłowy, zużyty lub wygasł.'); end if;
-  select * into o from desk.owners order by created_at limit 1;
+  select * into o from desk.owners order by is_main desc, created_at limit 1;
+  if exists (select 1 from desk.owners where login = l and id is distinct from o.id) then perform desk.fail('LOGIN_TAKEN', 'Ten login jest już zajęty.'); end if;
   if o.id is null then
-    insert into desk.owners(login, name, pass_hash) values (l, trim(p_name), extensions.crypt(p_password, extensions.gen_salt('bf', 10))) returning * into o;
-    perform desk.owner_note('Utworzono konto właściciela');
+    insert into desk.owners(login, name, pass_hash, is_main) values (l, trim(p_name), extensions.crypt(p_password, extensions.gen_salt('bf', 10)), true) returning * into o;
+    perform desk.owner_note(o.name, 'Utworzono główne konto zarządzającego');
   else
-    update desk.owners set login = l, name = trim(p_name), pass_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)) where id = o.id returning * into o;
+    update desk.owners set login = l, name = trim(p_name), pass_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)), is_main = true, active = true where id = o.id returning * into o;
     delete from desk.owner_sessions where owner_id = o.id;
-    perform desk.owner_note('Odzyskano konto właściciela kodem z bazy');
+    perform desk.owner_note(o.name, 'Odzyskano główne konto kodem z bazy');
   end if;
-  return jsonb_build_object('token', desk.owner_session(o.id), 'owner', jsonb_build_object('name', o.name, 'login', o.login));
+  return jsonb_build_object('token', desk.owner_session(o.id), 'owner', desk.owner_json(o));
 end $$;
 
 create or replace function public.desk_owner_login(p_login text, p_password text)
@@ -519,11 +549,12 @@ begin
   if o.locked_until is not null and o.locked_until > now() then perform desk.fail('LOCKED', 'Za dużo prób. Spróbuj ponownie za 15 minut.'); end if;
   if o.pass_hash <> extensions.crypt(coalesce(p_password, ''), o.pass_hash) then
     update desk.owners set failed = case when failed + 1 >= 5 then 0 else failed + 1 end, locked_until = case when failed + 1 >= 5 then now() + interval '15 minutes' end where id = o.id;
-    perform desk.owner_note('Błędne hasło przy logowaniu właściciela');
+    perform desk.owner_note(o.name, 'Błędne hasło przy logowaniu');
     return jsonb_build_object('error', 'Nieprawidłowy login lub hasło.');
   end if;
-  perform desk.owner_note('Logowanie właściciela');
-  return jsonb_build_object('token', desk.owner_session(o.id), 'owner', jsonb_build_object('name', o.name, 'login', o.login));
+  if not o.active then perform desk.fail('INACTIVE', 'To konto jest wyłączone.'); end if;
+  perform desk.owner_note(o.name, 'Logowanie');
+  return jsonb_build_object('token', desk.owner_session(o.id), 'owner', desk.owner_json(o));
 end $$;
 
 create or replace function public.desk_owner_logout(p_token text) returns void language sql volatile security definer set search_path = '' as $$
@@ -534,22 +565,142 @@ create or replace function public.desk_owner_password(p_token text, p_old text, 
 declare o desk.owners := desk.owner_auth(p_token);
 begin
   if o.pass_hash <> extensions.crypt(coalesce(p_old, ''), o.pass_hash) then perform desk.fail('PASSWORD', 'Obecne hasło jest nieprawidłowe.'); end if;
-  perform desk.check_password(p_new);
-  if length(p_new) < 10 then perform desk.fail('PASSWORD', 'Hasło właściciela musi mieć co najmniej 10 znaków.'); end if;
+  perform desk.owner_check_password(p_new);
   update desk.owners set pass_hash = extensions.crypt(p_new, extensions.gen_salt('bf', 10)) where id = o.id;
   delete from desk.owner_sessions where owner_id = o.id and token_hash <> desk.hash_token(p_token);
-  perform desk.owner_note('Zmieniono hasło właściciela');
+  perform desk.owner_note(o.name, 'Zmieniono hasło');
 end $$;
 
--- Numbers only: the owner gets counts and the administrator's contact, never the content of orders, clients or photos.
+-- One-time link for a new manager, or (p_owner given) for a new password of an existing one.
+create or replace function public.desk_owner_invite(p_token text, p_name text, p_owner uuid) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_main(p_token); t desk.owners; tok text := desk.new_token('mgr_'); nm text := trim(coalesce(p_name, ''));
+begin
+  if p_owner is not null then
+    select * into t from desk.owners where id = p_owner;
+    if t.id is null or t.is_main then perform desk.fail('OWNER', 'Nie znaleziono zarządzającego.'); end if;
+    nm := t.name;
+    delete from desk.owner_invites where owner_id = t.id;
+  end if;
+  if length(nm) < 2 then perform desk.fail('NAME', 'Podaj imię i nazwisko.'); end if;
+  delete from desk.owner_invites where expires_at < now();
+  insert into desk.owner_invites(token_hash, name, owner_id, expires_at) values (desk.hash_token(tok), nm, p_owner, now() + interval '7 days');
+  perform desk.owner_note(o.name, case when p_owner is null then 'Zaproszono zarządzającego: ' else 'Link do nowego hasła: ' end || nm);
+  return jsonb_build_object('token', tok, 'name', nm);
+end $$;
+
+create or replace function public.desk_owner_invite_info(p_invite text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare i desk.owner_invites;
+begin
+  select * into i from desk.owner_invites where token_hash = desk.hash_token(coalesce(p_invite, '')) and expires_at > now();
+  if i.token_hash is null then perform desk.fail('INVITE', 'Link jest nieważny lub wygasł. Poproś o nowy.'); end if;
+  return jsonb_build_object('name', i.name, 'reset', i.owner_id is not null, 'login', (select login from desk.owners where id = i.owner_id));
+end $$;
+
+create or replace function public.desk_owner_accept(p_invite text, p_login text, p_password text) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare i desk.owner_invites; o desk.owners; l text;
+begin
+  perform desk.owner_check_password(p_password);
+  delete from desk.owner_invites where token_hash = desk.hash_token(coalesce(p_invite, '')) and expires_at > now() returning * into i;
+  if i.token_hash is null then perform desk.fail('INVITE', 'Link jest nieważny lub wygasł. Poproś o nowy.'); end if;
+  if i.owner_id is not null then
+    update desk.owners set pass_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 10)), failed = 0, locked_until = null where id = i.owner_id returning * into o;
+    if not o.active then perform desk.fail('INACTIVE', 'To konto jest wyłączone.'); end if;
+    delete from desk.owner_sessions where owner_id = o.id;
+    perform desk.owner_note(o.name, 'Ustawiono nowe hasło z linku');
+  else
+    l := desk.clean_login(p_login);
+    if exists (select 1 from desk.owners where login = l) then perform desk.fail('LOGIN_TAKEN', 'Ten login jest już zajęty.'); end if;
+    insert into desk.owners(login, name, pass_hash) values (l, i.name, extensions.crypt(p_password, extensions.gen_salt('bf', 10))) returning * into o;
+    perform desk.owner_note(o.name, 'Nowe konto zarządzającego');
+  end if;
+  return jsonb_build_object('token', desk.owner_session(o.id), 'owner', desk.owner_json(o));
+end $$;
+
+create or replace function public.desk_owner_active(p_token text, p_owner uuid, p_active boolean) returns void language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_main(p_token); t desk.owners;
+begin
+  select * into t from desk.owners where id = p_owner;
+  if t.id is null then perform desk.fail('OWNER', 'Nie znaleziono zarządzającego.'); end if;
+  if t.is_main then perform desk.fail('OWNER', 'Głównego konta nie można wyłączyć.'); end if;
+  update desk.owners set active = coalesce(p_active, false) where id = t.id;
+  if not coalesce(p_active, false) then delete from desk.owner_sessions where owner_id = t.id; delete from desk.owner_invites where owner_id = t.id; end if;
+  perform desk.owner_note(o.name, case when p_active then 'Włączono konto: ' else 'Wyłączono konto: ' end || t.name);
+end $$;
+
+-- The address that receives access requests from the website.
+create or replace function public.desk_owner_contact(p_token text, p_email text) returns void language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_main(p_token); e text := nullif(lower(trim(coalesce(p_email, ''))), '');
+begin
+  if e is not null and e !~ '^[^@[:space:]?&<>"'',;]+@[^@[:space:]?&<>"'',;]+[.][^@[:space:]?&<>"'',;]+$' then perform desk.fail('EMAIL', 'Nieprawidłowy adres e-mail.'); end if;
+  update desk.platform set contact_email = e;
+  perform desk.owner_note(o.name, 'Adres na zgłoszenia: ' || coalesce(e, 'usunięty'));
+end $$;
+
+create or replace function public.desk_contact() returns text language sql stable security definer set search_path = '' as $$
+  select contact_email from desk.platform limit 1;
+$$;
+
+create or replace function desk.company_link(p_company uuid) returns text language plpgsql volatile security definer set search_path = '' as $$
+declare tok text := desk.new_token('inv_'); a desk.users; c desk.companies;
+begin
+  select * into c from desk.companies where id = p_company;
+  select * into a from desk.users where company_id = p_company and role = 'admin' and active order by created_at limit 1;
+  if a.id is null then
+    delete from desk.invites where company_id = p_company and created_by is null and used_at is null;
+    insert into desk.invites(token_hash, company_id, kind, name, role, expires_at) values (desk.hash_token(tok), p_company, 'invite', c.contact_name, 'admin', now() + interval '14 days');
+  else
+    delete from desk.invites where user_id = a.id and kind = 'reset' and used_at is null;
+    insert into desk.invites(token_hash, company_id, kind, user_id, expires_at) values (desk.hash_token(tok), p_company, 'reset', a.id, now() + interval '2 days');
+  end if;
+  return tok;
+end $$;
+
+create or replace function desk.company_check(p_name text, p_contact text, p_quota int) returns void language plpgsql set search_path = '' as $$
+begin
+  if length(trim(coalesce(p_name, ''))) not between 2 and 120 then perform desk.fail('COMPANY', 'Podaj nazwę firmy.'); end if;
+  if length(trim(coalesce(p_contact, ''))) not between 2 and 120 then perform desk.fail('NAME', 'Podaj imię i nazwisko administratora firmy.'); end if;
+  if p_quota is null or p_quota < 10 or p_quota > 100000 then perform desk.fail('QUOTA', 'Limit zdjęć: od 10 do 100000 MB.'); end if;
+end $$;
+
+create or replace function public.desk_owner_create(p_token text, p_name text, p_contact text, p_email text, p_phone text, p_tax text, p_quota int)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_auth(p_token); c desk.companies;
+begin
+  perform desk.company_check(p_name, p_contact, p_quota);
+  if exists (select 1 from desk.companies where lower(name) = lower(trim(p_name))) then perform desk.fail('COMPANY', 'Firma o tej nazwie już istnieje.'); end if;
+  insert into desk.companies(name, contact_name, contact_email, contact_phone, tax_id, photo_quota_mb)
+  values (trim(p_name), trim(p_contact), nullif(left(trim(coalesce(p_email, '')), 150), ''), nullif(left(trim(coalesce(p_phone, '')), 40), ''), nullif(left(trim(coalesce(p_tax, '')), 30), ''), p_quota) returning * into c;
+  perform desk.owner_note(o.name, 'Utworzono firmę: ' || c.name);
+  perform desk.note(c.id, null, 'Firma utworzona przez OstavDesk');
+  return jsonb_build_object('id', c.id, 'token', desk.company_link(c.id));
+end $$;
+
+-- New link for the company's administrator: first access, or a new password when the account already exists.
+create or replace function public.desk_owner_link(p_token text, p_company uuid) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare o desk.owners := desk.owner_auth(p_token); c desk.companies; has_admin boolean;
+begin
+  select * into c from desk.companies where id = p_company;
+  if c.id is null then perform desk.fail('COMPANY', 'Nie znaleziono firmy.'); end if;
+  if c.blocked_at is not null then perform desk.fail('COMPANY', 'Firma jest zablokowana. Najpierw ją odblokuj.'); end if;
+  has_admin := exists (select 1 from desk.users where company_id = c.id and role = 'admin' and active);
+  perform desk.owner_note(o.name, 'Link dla administratora firmy: ' || c.name);
+  perform desk.note(c.id, null, case when has_admin then 'OstavDesk utworzył link do zmiany hasła administratora' else 'OstavDesk utworzył link dostępu dla administratora' end);
+  return jsonb_build_object('token', desk.company_link(c.id), 'reset', has_admin);
+end $$;
+
+-- Numbers only: managers get counts and the administrator's contact, never the content of orders, clients or photos.
 create or replace function public.desk_owner_overview(p_token text) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare o desk.owners := desk.owner_auth(p_token);
 begin
   return jsonb_build_object(
-    'owner', jsonb_build_object('name', o.name, 'login', o.login),
+    'owner', desk.owner_json(o),
+    'contactEmail', (select contact_email from desk.platform),
+    'owners', (select jsonb_agg(desk.owner_json(w) order by w.is_main desc, w.created_at) from desk.owners w),
     'dbMb', round(pg_catalog.pg_database_size(pg_catalog.current_database()) / 1048576.0, 1),
     'companies', coalesce((select jsonb_agg(jsonb_build_object(
         'id', c.id, 'name', c.name, 'createdAt', c.created_at, 'blockedAt', c.blocked_at, 'blockReason', c.block_reason, 'quotaMb', c.photo_quota_mb,
+        'contactName', c.contact_name, 'contactEmail', c.contact_email, 'contactPhone', c.contact_phone, 'taxId', c.tax_id,
+        'linkUntil', (select max(i.expires_at) from desk.invites i where i.company_id = c.id and i.created_by is null and i.kind = 'invite' and i.used_at is null and i.expires_at > now()),
         'admin', (select jsonb_build_object('name', a.name, 'login', a.login) from desk.users a where a.company_id = c.id and a.role = 'admin' order by a.active desc, a.created_at limit 1),
         'users', us.total, 'activeUsers', us.active, 'admins', us.admins, 'managers', us.managers, 'office', us.office, 'crew', us.crew,
         'orders', rc.orders, 'openOrders', rc.open_orders, 'dataKb', rc.kb, 'photos', ph.n, 'photosMb', ph.mb,
@@ -563,29 +714,33 @@ begin
           round(coalesce(sum(pg_catalog.pg_column_size(data)), 0) / 1024.0, 1) kb, max(updated_at) last_change
         from desk.records r where r.company_id = c.id) rc on true
       left join lateral (select count(*) n, round(coalesce(sum(size), 0) / 1048576.0, 2) mb from desk.photos p where p.company_id = c.id) ph on true), '[]'::jsonb),
-    'log', coalesce((select jsonb_agg(jsonb_build_object('at', l.at, 'text', l.text) order by l.id desc) from (select * from desk.owner_log order by id desc limit 40) l), '[]'::jsonb));
+    'log', coalesce((select jsonb_agg(jsonb_build_object('at', l.at, 'who', l.who, 'text', l.text) order by l.id desc) from (select * from desk.owner_log order by id desc limit 40) l), '[]'::jsonb));
 end $$;
 
-create or replace function public.desk_owner_company(p_token text, p_company uuid, p_blocked boolean, p_reason text, p_quota int)
+create or replace function public.desk_owner_company(p_token text, p_company uuid, p_name text, p_contact text, p_email text, p_phone text, p_tax text, p_blocked boolean, p_reason text, p_quota int)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 declare o desk.owners := desk.owner_auth(p_token); c desk.companies; why text := nullif(left(trim(coalesce(p_reason, '')), 200), '');
 begin
   select * into c from desk.companies where id = p_company for update;
   if c.id is null then perform desk.fail('COMPANY', 'Nie znaleziono firmy.'); end if;
-  if p_quota is null or p_quota < 10 or p_quota > 100000 then perform desk.fail('QUOTA', 'Limit zdjęć: od 10 do 100000 MB.'); end if;
+  perform desk.company_check(p_name, p_contact, p_quota);
   if p_blocked is null then perform desk.fail('COMPANY', 'Podaj status firmy.'); end if;
-  update desk.companies set photo_quota_mb = p_quota, blocked_at = case when p_blocked then coalesce(blocked_at, now()) end, block_reason = case when p_blocked then why end where id = c.id;
+  if exists (select 1 from desk.companies where lower(name) = lower(trim(p_name)) and id <> c.id) then perform desk.fail('COMPANY', 'Firma o tej nazwie już istnieje.'); end if;
+  update desk.companies set name = trim(p_name), contact_name = trim(p_contact), contact_email = nullif(left(trim(coalesce(p_email, '')), 150), ''), contact_phone = nullif(left(trim(coalesce(p_phone, '')), 40), ''),
+    tax_id = nullif(left(trim(coalesce(p_tax, '')), 30), ''), photo_quota_mb = p_quota,
+    blocked_at = case when p_blocked then coalesce(blocked_at, now()) end, block_reason = case when p_blocked then why end where id = c.id;
   if p_blocked and c.blocked_at is null then
-    perform desk.owner_note('Zablokowano firmę: ' || c.name || coalesce(' — ' || why, ''));
-    perform desk.note(c.id, null, 'Dostęp firmy zablokowany przez właściciela OstavDesk');
+    perform desk.owner_note(o.name, 'Zablokowano firmę: ' || c.name || coalesce(' — ' || why, ''));
+    perform desk.note(c.id, null, 'Dostęp firmy zablokowany przez OstavDesk');
   elsif not p_blocked and c.blocked_at is not null then
-    perform desk.owner_note('Odblokowano firmę: ' || c.name);
-    perform desk.note(c.id, null, 'Dostęp firmy odblokowany przez właściciela OstavDesk');
+    perform desk.owner_note(o.name, 'Odblokowano firmę: ' || c.name);
+    perform desk.note(c.id, null, 'Dostęp firmy odblokowany przez OstavDesk');
   end if;
   if p_quota <> c.photo_quota_mb then
-    perform desk.owner_note('Limit zdjęć ' || c.name || ': ' || c.photo_quota_mb || ' → ' || p_quota || ' MB');
+    perform desk.owner_note(o.name, 'Limit zdjęć ' || c.name || ': ' || c.photo_quota_mb || ' → ' || p_quota || ' MB');
     perform desk.note(c.id, null, 'Zmieniono limit zdjęć na ' || p_quota || ' MB');
   end if;
+  if trim(p_name) <> c.name then perform desk.owner_note(o.name, 'Zmieniono nazwę firmy: ' || c.name || ' → ' || trim(p_name)); end if;
 end $$;
 
 -- Only the public desk_* functions are callable by the app.
@@ -599,5 +754,5 @@ begin
   end loop;
 end $$;
 
--- Last result shown in the SQL Editor: a one-time code (24 h) for creating the owner account in the app.
-select case when exists (select 1 from desk.owners) then 'Konto właściciela już istnieje' else desk.owner_setup_code() end as kod_wlasciciela;
+-- Last result shown in the SQL Editor: a one-time code (24 h) for creating the main manager account in the web panel.
+select case when exists (select 1 from desk.owners) then 'Główne konto już istnieje' else desk.owner_setup_code() end as kod_dostepu;

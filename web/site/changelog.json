@@ -1,9 +1,9 @@
 {
   "notes": [
-    "Panel właściciela platformy: wszystkie firmy, liczba kont i zleceń, zajęte miejsce, ostatnia aktywność.",
-    "Właściciel może zablokować i odblokować firmę oraz zmienić jej limit zdjęć.",
-    "Rola „Ekipa” nazywa się teraz „Wykonawca”.",
-    "Nowy wygląd Administracji: karty ról, miejsce na serwerze, dziennik.",
-    "Poprawka: raport zapisany bez internetu nie ginie po zamknięciu i ponownym otwarciu aplikacji."
+    "Dwa wejścia do aplikacji: Administrator firmy i Wykonawca.",
+    "Logowanie na stronie i w aplikacji tym samym loginem.",
+    "Nowe firmy dostają dostęp od zespołu OstavDesk: jednorazowy link, własny login i hasło.",
+    "Na stronie formularz „Dostęp dla Twojej firmy”.",
+    "Zarządzanie firmami przeniesione z aplikacji na stronę."
   ]
 }

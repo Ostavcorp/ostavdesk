@@ -31,9 +31,6 @@
     admin: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
     logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3m-6 0 2 2"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    crown: '<path d="m3 7 4.5 4L12 4l4.500 7L21 7l-2 12H5L3 7Z"/>',
-    db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', chevron: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>',
@@ -152,7 +149,6 @@
   }
 
   function render() {
-    if (owner) { renderOwner(); return; }
     images.forEach((url) => URL.revokeObjectURL(url));
     images = [];
     const { page, id } = route();
@@ -164,7 +160,7 @@
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>${esc(cloud() ? user.company.name : 'OstavDesk')}</b><small>${cloud() ? esc(user.name) : 'Wersja demo'}</small></span></div>
       <nav aria-label="Menu główne">${groups.map(([title, keys]) => `<div class="nav-title">${title}</div>${keys.map((key) => navItem(key, active)).join('')}`).join('')}</nav>
-      <div class="sidebar-bottom">${cloud() ? `<div class="demo-chip sync-${syncStatus}">${icon(syncStatus === 'ok' ? 'check' : syncStatus === 'saving' ? 'refresh' : 'alert', 17)}<div><strong>${esc(user.company.name)}</strong><small>${{ ok: 'Dane zsynchronizowane', saving: 'Zapisywanie…', offline: 'Brak internetu — zmiany czekają', error: 'Błąd synchronizacji — spróbujemy ponownie' }[syncStatus]}</small></div></div>${button('Zmień hasło', 'change-password', 'key', 'side-btn')}${button('Wyloguj', 'logout', 'logout', 'side-btn')}` : `<div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Zaloguj / załóż firmę', 'go-login', 'key', 'side-btn')}${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}`}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
+      <div class="sidebar-bottom">${cloud() ? `<div class="demo-chip sync-${syncStatus}">${icon(syncStatus === 'ok' ? 'check' : syncStatus === 'saving' ? 'refresh' : 'alert', 17)}<div><strong>${esc(user.company.name)}</strong><small>${{ ok: 'Dane zsynchronizowane', saving: 'Zapisywanie…', offline: 'Brak internetu — zmiany czekają', error: 'Błąd synchronizacji — spróbujemy ponownie' }[syncStatus]}</small></div></div>${button('Zmień hasło', 'change-password', 'key', 'side-btn')}${button('Wyloguj', 'logout', 'logout', 'side-btn')}` : `<div class="demo-chip">${icon('info', 17)}<div><strong>Tryb demonstracyjny</strong><small>Zmiany zapisują się w tej przeglądarce.</small></div></div>${button('Zaloguj się', 'go-login', 'key', 'side-btn')}${button('Przewodnik demo', 'tour-start', 'play', 'side-btn')}${button('Resetuj dane demo', 'reset-demo', 'refresh', 'side-btn')}`}<a class="btn side-btn apk-link" href="https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk">${icon('down', 17)}<span>Pobierz aplikację APK</span></a></div></aside>
       <button class="scrim" data-act="menu" aria-label="Zamknij menu"></button>
       <div class="main-area"><header class="topbar"><div class="crumb"><button class="icon-btn menu-toggle" data-act="menu" aria-expanded="${menu}" aria-controls="sidebar" aria-label="Menu">${icon('menu')}</button><span class="crumb-root">Obszar roboczy</span><span class="crumb-arrow">${icon('chevron', 14)}</span><span>${labels[active]}</span></div>
       <div class="top-actions"><button type="button" class="icon-btn scan-btn" data-act="scan" aria-label="Skanuj kod QR" title="Skanuj kod QR">${icon('scan', 21)}</button>${cloud() ? `<span class="role-chip">${esc(roleNames[user.role])}</span>` : `<button type="button" class="demo-label" data-act="tour-start" title="Przewodnik demo"><i></i> DEMO</button><label class="select role-select">${icon('team', 17)}<select id="role" aria-label="Rola demonstracyjna">${opts({ manager: 'Kierownik', office: 'Biuro', employee: 'Wykonawca' }, role)}</select>${icon('down', 14)}</label>`}<div class="top-avatar" title="${esc(name)}">${avatar(name)}</div></div></header>
@@ -461,25 +457,26 @@
     const err = info.error ? `<p class="form-error" role="alert">${esc(info.error)}</p>` : '<p class="form-error" role="alert" hidden></p>';
     const f = (label, name, type = 'text', extra = '') => `<label class="field"><span>${label}</span><input name="${name}" type="${type}" ${extra}></label>`;
     let body = '';
-    if (mode === 'login') body = `<h1>Zaloguj się</h1><p class="muted">Konto firmy OstavDesk.</p>${err}<form id="auth-form" data-mode="login">${f('Login (e-mail lub nazwa)', 'login', 'text', 'required autocomplete="username" autocapitalize="none"')}${f('Hasło', 'password', 'password', 'required autocomplete="current-password"')}<button class="btn primary wide" type="submit">Zaloguj się</button></form>
-      <div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="register">Załóż konto firmy</button><button type="button" class="text-link linkish" data-act="auth" data-mode="recover">Nie pamiętam hasła</button></div>
-      <div class="auth-demo"><span>albo</span><button type="button" class="btn wide" data-act="open-demo">${icon('play', 17)}<span>Zobacz wersję demo bez logowania</span></button></div>`;
-    if (mode === 'register') body = `<h1>Nowa firma</h1><p class="muted">Zakładasz konto firmy i zostajesz jej administratorem. Pracowników zaprosisz później linkiem lub kodem QR.</p>${err}<form id="auth-form" data-mode="register">${f('Nazwa firmy', 'company', 'text', 'required maxlength="120"')}${f('Imię i nazwisko', 'name', 'text', 'required maxlength="120" autocomplete="name"')}${f('Login (e-mail lub nazwa)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}
-      <label class="check"><input type="checkbox" name="sample" checked> Dodaj przykładowe dane (klienci, ekipy, zlecenia) — można je później usunąć</label><button class="btn primary wide" type="submit">Utwórz firmę</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Mam już konto — zaloguj</button></div>`;
-    if (mode === 'recover') body = `<h1>Odzyskaj dostęp</h1><p class="muted"><b>Pracownik:</b> poproś administratora firmy o link do zmiany hasła (Administracja → Użytkownicy).<br><b>Administrator:</b> użyj kodu odzyskiwania otrzymanego przy zakładaniu firmy.</p>${err}<form id="auth-form" data-mode="recover">${f('Login administratora', 'login', 'text', 'required autocapitalize="none"')}${f('Kod odzyskiwania', 'code', 'text', 'required placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters"')}${f('Nowe hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">Ustaw nowe hasło</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Wróć do logowania</button></div>`;
+    if (mode === 'login') {
+      if (info.who) loginWho = info.who;
+      const worker = loginWho === 'worker';
+      body = `<div class="who" role="group" aria-label="Kto się loguje">${[['admin', 'admin', 'Administrator', 'Firma i biuro'], ['worker', 'tool', 'Wykonawca', 'Praca w terenie']].map(([v, ic, l, d]) => `<button type="button" data-act="login-who" data-who="${v}" aria-pressed="${loginWho === v}">${icon(ic, 21)}<b>${l}</b><small>${d}</small></button>`).join('')}</div>
+      <h1>${worker ? 'Logowanie wykonawcy' : 'Logowanie administratora'}</h1><p class="muted">${worker ? 'Twoje zlecenia, adresy i raporty.' : 'Zlecenia, ekipy i kontrola prac w Twojej firmie.'}</p>${err}<form id="auth-form" data-mode="login">${f('Login', 'login', 'text', 'required autocomplete="username" autocapitalize="none"')}${f('Hasło', 'password', 'password', 'required autocomplete="current-password"')}<button class="btn primary wide" type="submit">Zaloguj się</button></form>
+      <div class="auth-links">${worker ? '<span class="muted small">Nie masz konta lub hasła? Poproś administratora swojej firmy o link.</span>' : `<button type="button" class="text-link linkish" data-act="auth" data-mode="recover">Nie pamiętam hasła</button><a class="text-link" href="${SITE}/#dostep" target="_blank" rel="noopener">Poproś o dostęp dla firmy</a>`}</div>
+      <div class="auth-demo"><button type="button" class="btn wide" data-act="open-demo">${icon('play', 17)}<span>Zobacz wersję demo bez logowania</span></button></div>`;
+    }
+    if (mode === 'recover') body = `<h1>Odzyskaj dostęp</h1><p class="muted"><b>Pracownik:</b> poproś administratora firmy o link do zmiany hasła (Administracja → Użytkownicy).<br><b>Administrator:</b> użyj swojego kodu odzyskiwania. Gdy go nie masz, napisz do OstavDesk po nowy link.</p>${err}<form id="auth-form" data-mode="recover">${f('Login administratora', 'login', 'text', 'required autocapitalize="none"')}${f('Kod odzyskiwania', 'code', 'text', 'required placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters"')}${f('Nowe hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">Ustaw nowe hasło</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Wróć do logowania</button></div>`;
     if (mode === 'invite') body = info.invite ? `<h1>${info.invite.kind === 'reset' ? 'Nowe hasło' : 'Dołącz do firmy'}</h1><p class="muted">${info.invite.kind === 'reset' ? `Ustaw nowe hasło dla konta <b>${esc(info.invite.login)}</b> w firmie <b>${esc(info.invite.company)}</b>.` : `<b>${esc(info.invite.company)}</b> zaprasza: <b>${esc(info.invite.name)}</b> · ${esc(roleNames[info.invite.role] ?? '')}`}</p>${err}
-      <form id="auth-form" data-mode="invite" data-token="${esc(info.token)}">${info.invite.kind === 'reset' ? '' : f('Wybierz login (np. imie.nazwisko)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn primary wide" type="submit">${info.invite.kind === 'reset' ? 'Zapisz hasło' : 'Utwórz konto'}</button></form>`
+      <form id="auth-form" data-mode="invite" data-token="${esc(info.token)}" ${info.invite.firstAdmin ? 'data-first="1"' : ''}>${info.invite.kind === 'reset' ? '' : f('Wybierz login (np. imie.nazwisko)', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 8 znaków)', 'password', 'password', 'required minlength="8" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="8" autocomplete="new-password"')}${info.invite.firstAdmin ? '<label class="check"><input type="checkbox" name="sample"> Dodaj przykładowe dane (klienci, ekipy, zlecenia), żeby wypróbować program</label>' : ''}<button class="btn primary wide" type="submit">${info.invite.kind === 'reset' ? 'Zapisz hasło' : 'Utwórz konto'}</button></form>`
       : `<h1>Zaproszenie</h1>${err}<div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="login">Przejdź do logowania</button></div>`;
-    if (mode === 'owner') body = `<span class="owner-chip">${icon('crown', 15)}Panel właściciela</span><h1>Logowanie właściciela</h1><p class="muted">Tylko dla osoby zarządzającej całą platformą OstavDesk.</p>${err}<form id="auth-form" data-mode="owner">${f('Login', 'login', 'text', 'required autocomplete="username" autocapitalize="none"')}${f('Hasło', 'password', 'password', 'required autocomplete="current-password"')}<button class="btn primary wide" type="submit">Zaloguj się</button></form>
-      <div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="owner-setup">Mam kod właściciela</button><button type="button" class="text-link linkish" data-act="leave-owner">Wróć</button></div>
-      <div class="auth-demo"><button type="button" class="btn wide" data-act="owner-preview">${icon('play', 17)}<span>Zobacz przykładowy panel</span></button></div>`;
-    if (mode === 'owner-setup') body = `<span class="owner-chip">${icon('crown', 15)}Panel właściciela</span><h1>Konto właściciela</h1><p class="muted">Wpisz jednorazowy kod z bazy (ważny 24 godziny). Tym samym sposobem ustawisz nowe hasło, jeśli je zapomnisz.</p>${err}<form id="auth-form" data-mode="owner-setup">${f('Kod właściciela', 'code', 'text', 'required placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" autocomplete="off"')}${f('Imię i nazwisko', 'name', 'text', 'required maxlength="120" autocomplete="name"')}${f('Login', 'login', 'text', 'required maxlength="120" autocomplete="username" autocapitalize="none"')}${f('Hasło (min. 10 znaków)', 'password', 'password', 'required minlength="10" autocomplete="new-password"')}${f('Powtórz hasło', 'password2', 'password', 'required minlength="10" autocomplete="new-password"')}<button class="btn primary wide" type="submit">Zapisz konto właściciela</button></form><div class="auth-links"><button type="button" class="text-link linkish" data-act="auth" data-mode="owner">Mam już konto — zaloguj</button></div>`;
     if (mode === 'recovery-code') body = `<h1>Zapisz kod odzyskiwania</h1><p class="muted">Ten kod pozwoli odzyskać konto administratora, jeśli zapomnisz hasła. Pokazujemy go tylko raz — zrób zrzut ekranu lub zapisz w bezpiecznym miejscu.</p><div class="code-box"><b id="recovery-code">${esc(info.code)}</b>${button('Kopiuj', 'copy', 'reports', '', `data-text="${esc(info.code)}"`)}</div><button class="btn primary wide" type="button" data-act="enter-app">Zapisałem kod — przejdź do aplikacji</button>`;
     if (mode === 'welcome-crew') body = `<h1>Konto gotowe</h1><p class="muted">Twój login: <b>${esc(info.login)}</b>. Możesz pracować w przeglądarce albo zainstalować aplikację na Androida i zalogować się tym samym loginem.</p><a class="btn wide" href="${APK_URL}" target="_blank" rel="noopener">${icon('down', 17)}<span>Pobierz aplikację Android</span></a><button class="btn primary wide" type="button" data-act="enter-app">Przejdź do aplikacji</button>`;
-    app.innerHTML = `<main class="auth"><section class="auth-card">${logo}${body}</section><p class="auth-foot">OstavDesk · ${new Date().getFullYear()}${mode === 'login' ? ' · <button type="button" class="linkish foot-link" data-act="open-owner">Właściciel platformy</button>' : ''}</p></main>`;
+    app.innerHTML = `<main class="auth"><section class="auth-card">${logo}${body}</section><p class="auth-foot">OstavDesk · ${new Date().getFullYear()}</p></main>`;
     document.title = 'OstavDesk — logowanie';
     document.querySelector('.auth input')?.focus();
   }
+  let loginWho = 'admin';
+  const loginHash = () => location.hash.match(/^#login\/(admin|worker)$/)?.[1];
   async function showInvite(token) {
     authScreen('invite', { token, invite: null, error: 'Sprawdzanie zaproszenia…' });
     try { authScreen('invite', { token, invite: await Cloud.inviteInfo(token) }); }
@@ -494,19 +491,16 @@
     btn.disabled = true;
     try {
       const mode = form.dataset.mode;
-      if (mode === 'owner') { owner = (await Cloud.ownerLogin(d.login, d.password)).owner; await enterOwner(); }
-      if (mode === 'owner-setup') { owner = (await Cloud.ownerSetup(d.code, d.name, d.login, d.password)).owner; await enterOwner(); }
       if (mode === 'login') { await Cloud.login(d.login, d.password); await startCloud(); enterApp(); }
       if (mode === 'recover') { await Cloud.recover(d.login, d.code, d.password); await startCloud(); enterApp(); }
-      if (mode === 'register') {
-        const r = await Cloud.register(d);
-        await startCloud(d.sample ? 'sample' : '');
-        authScreen('recovery-code', { code: r.recovery });
-      }
       if (mode === 'invite') {
         const r = await Cloud.acceptInvite(form.dataset.token, d.login ?? '', d.password);
-        history.replaceState(null, '', location.pathname);
-        await startCloud();
+        history.replaceState(null, '', '#dashboard');
+        await startCloud(d.sample ? 'sample' : '');
+        if (form.dataset.first) {
+          const code = await Cloud.newRecovery().catch(() => '');
+          if (code) { authScreen('recovery-code', { code }); return; }
+        }
         if (r.user.role === 'crew') authScreen('welcome-crew', { login: r.user.login }); else enterApp();
       }
     } catch (e) { show(e.message); btn.disabled = false; }
@@ -558,105 +552,6 @@
       ${panel('Dziennik bezpieczeństwa', `<ol class="timeline log-scroll">${log.slice(0, 30).map((l) => `<li><b>${esc(l.text)}</b><small>${esc(l.user ?? 'system')} · ${stamp(l.at)}</small></li>`).join('')}</ol>`)}</div></div>`;
   }
 
-  // ---------- Platform owner (above all companies) ----------
-  const DB_LIMIT_MB = 500; // Supabase free plan, shared with the game
-  let owner = null, ownerData = null, ownerFilter = 'all', ownerQuery = '';
-  async function openOwner() {
-    Cloud.stop();
-    user = null; state = null; menu = false;
-    if (location.hash !== '#owner') history.replaceState(null, '', '#owner');
-    const saved = Cloud.ownerSession();
-    if (!saved?.token) { authScreen('owner'); return; }
-    owner = saved.owner;
-    await enterOwner();
-  }
-  async function enterOwner() {
-    history.replaceState(null, '', '#owner');
-    ownerData = null;
-    ownerFilter = 'all'; ownerQuery = '';
-    renderOwner();
-    await loadOwner();
-  }
-  async function leaveOwner() {
-    owner = null; ownerData = null;
-    history.replaceState(null, '', '#dashboard');
-    if (!Cloud.session()?.token) { authScreen('login'); return; }
-    try { await startCloud(); enterApp(); } catch (e) { user = null; state = null; authScreen('login', { error: e.message }); }
-  }
-  async function loadOwner() {
-    if (!owner || owner.preview) return;
-    try { ownerData = await Cloud.ownerOverview(); if (owner) renderOwner(); }
-    catch (e) {
-      if (e.code === 'SESSION') { owner = null; ownerData = null; authScreen('owner', { error: e.message }); return; }
-      if (ownerData) notify(e.message); else renderOwner(e.message);
-    }
-  }
-  function ownerSample() {
-    const at = (h) => new Date(Date.now() - h * 3600000).toISOString();
-    const c = (id, name, adminName, days, crew, orders, open, mb, hours, blocked) => ({ id, name, createdAt: at(days * 24), blockedAt: blocked ? at(30) : null, blockReason: blocked ? 'Brak płatności' : null, quotaMb: 150, admin: { name: adminName, login: 'admin' + id }, users: crew + 3, activeUsers: crew + 3, admins: 1, managers: 1, office: 1, crew, orders, openOrders: open, dataKb: orders * 1.1, photos: Math.round(mb * 5), photosMb: mb, lastActivity: at(hours) });
-    return { dbMb: 243, companies: [c('1', 'Klimat Serwis Sp. z o.o.', 'Ewa Sowa', 64, 12, 412, 38, 96.4, 0.3), c('2', 'Instal-Bud Wrocław', 'Marek Lis', 31, 6, 148, 21, 139.2, 5), c('3', 'Zielony Dach', 'Anna Kowal', 12, 4, 37, 9, 11.8, 27), c('4', 'Wod-Kan Express', 'Piotr Wilk', 88, 3, 64, 2, 40.1, 700, true)], log: [{ at: at(2), text: 'Logowanie właściciela' }, { at: at(30), text: 'Zablokowano firmę: Wod-Kan Express — Brak płatności' }, { at: at(200), text: 'Limit zdjęć Instal-Bud Wrocław: 100 → 150 MB' }] };
-  }
-  function ago(iso) {
-    if (!iso) return 'brak aktywności';
-    const min = Math.max(0, (Date.now() - Date.parse(iso)) / 60000);
-    if (min < 60) return min < 2 ? 'przed chwilą' : `${Math.round(min)} min temu`;
-    if (min < 1440) return `${Math.round(min / 60)} godz. temu`;
-    const d = Math.round(min / 1440);
-    return d === 1 ? 'wczoraj' : d < 60 ? `${d} dni temu` : stamp(iso).split(',')[0];
-  }
-  function ownerCompanies() {
-    const q = ownerQuery.trim().toLocaleLowerCase('pl');
-    const list = ownerData.companies.filter((c) => (ownerFilter === 'all' || (ownerFilter === 'blocked') === Boolean(c.blockedAt)) && (!q || `${c.name} ${c.admin?.name ?? ''} ${c.admin?.login ?? ''}`.toLocaleLowerCase('pl').includes(q)));
-    if (!ownerData.companies.length) return `<div class="panel">${empty('Nie ma jeszcze żadnej firmy. Pojawi się tutaj, gdy klient założy konto.', 'clients')}</div>`;
-    if (!list.length) return `<div class="panel">${empty('Brak firm pasujących do wyszukiwania.', 'clients')}</div>`;
-    return `<div class="company-grid">${list.map((c) => {
-      const pct = c.quotaMb ? Math.min(100, c.photosMb / c.quotaMb * 100) : 0;
-      return `<article class="panel company ${c.blockedAt ? 'blocked' : ''}"><header>${avatar(c.name, 'blue')}<div><h3>${esc(c.name)}</h3><small>od ${longDate(new Date(c.createdAt).toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' }))}</small></div>${c.blockedAt ? '<span class="sla late">Zablokowana</span>' : '<span class="sla ok">Aktywna</span>'}</header>
-        ${c.blockedAt && c.blockReason ? `<p class="block-note">${icon('lock', 15)}<span>${esc(c.blockReason)}</span></p>` : ''}
-        <div class="company-numbers"><span><b>${c.activeUsers}</b><small>aktywne konta</small></span><span><b>${c.orders}</b><small>zlecenia</small></span><span><b>${c.openOrders}</b><small>otwarte</small></span></div>
-        <div class="company-space"><div><small>Zdjęcia</small><small>${nf(c.photosMb, 1)} / ${c.quotaMb} MB</small></div><span class="meter ${pct > 95 ? 'over' : pct > 80 ? 'high' : ''}"><i style="width:${pct}%"></i></span></div>
-        <footer><div><small>Administrator</small><b>${esc(c.admin?.name ?? '—')}</b><small>${esc(c.admin?.login ?? '')} · ${ago(c.lastActivity)}</small></div>${button('Zarządzaj', 'owner-company', 'settings', '', `data-key="${esc(c.id)}"`)}</footer></article>`;
-    }).join('')}</div>`;
-  }
-  function renderOwner(error = '') {
-    const top = `<header class="owner-top"><div class="auth-logo"><img src="icon-192.png" alt="" onerror="this.remove()"><b>Ostav<span>Desk</span></b></div><span class="owner-chip">${icon('crown', 15)}<span>Właściciel</span></span><div class="owner-actions">${owner.preview ? '' : `${button('Odśwież', 'owner-refresh', 'refresh', '', 'aria-label="Odśwież"')}${button('Hasło', 'owner-password', 'key', '', 'aria-label="Zmień hasło"')}`}${button(owner.preview ? 'Zamknij' : 'Wyloguj', 'owner-logout', 'logout', '', `aria-label="${owner.preview ? 'Zamknij' : 'Wyloguj'}"`)}</div></header>`;
-    document.title = 'OstavDesk — panel właściciela';
-    if (!ownerData) { app.innerHTML = `<div class="owner">${top}<main><div class="panel panel-body">${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : '<p class="muted">Wczytywanie firm…</p>'}</div></main></div>`; return; }
-    const { companies, log, dbMb } = ownerData;
-    const sum = (key) => companies.reduce((n, c) => n + Number(c[key] ?? 0), 0);
-    const blocked = companies.filter((c) => c.blockedAt).length;
-    const dbPct = Math.min(100, dbMb / DB_LIMIT_MB * 100);
-    const tile = (ic, value, label, extra = '') => `<div class="metric"><span class="metric-top"><span class="tile">${icon(ic, 20)}</span></span><strong>${value}</strong>${extra}<span>${label}</span></div>`;
-    const tabs = [['all', 'Wszystkie', companies.length], ['active', 'Aktywne', companies.length - blocked], ['blocked', 'Zablokowane', blocked]];
-    app.innerHTML = `<div class="owner">${top}<main id="content" tabindex="-1">
-      ${owner.preview ? `<p class="preview-note">${icon('info', 16)}<span>Przykładowe dane. Prawdziwe firmy zobaczysz po zalogowaniu.</span></p>` : ''}
-      ${heading('Panel właściciela', 'Wszystkie firmy korzystające z OstavDesk. Widzisz liczby i kontakt do administratora, bez treści zleceń i zdjęć klientów.')}
-      <div class="metrics">${tile('clients', companies.length, 'Firmy')}${tile('team', sum('activeUsers'), 'Aktywne konta')}${tile('orders', sum('orders'), 'Zlecenia')}${tile('db', `${nf(dbMb, 0)} MB`, `Baza z ${DB_LIMIT_MB} MB, wspólna z grą`, `<div class="meter ${dbPct > 95 ? 'over' : dbPct > 80 ? 'high' : ''}"><i style="width:${dbPct}%"></i></div>`)}</div>
-      <div class="owner-tools"><div class="tabs" role="group" aria-label="Filtr firm">${tabs.map(([v, l, n]) => `<button type="button" class="${ownerFilter === v ? 'selected' : ''}" aria-pressed="${ownerFilter === v}" data-act="owner-filter" data-value="${v}">${l} ${n}</button>`).join('')}</div><input id="owner-search" type="search" placeholder="Szukaj firmy lub administratora" aria-label="Szukaj firmy" value="${esc(ownerQuery)}"></div>
-      <div id="owner-list">${ownerCompanies()}</div>
-      ${panel('Dziennik właściciela', log.length ? `<ol class="timeline log-scroll">${log.map((l) => `<li><b>${esc(l.text)}</b><small>${stamp(l.at)}</small></li>`).join('')}</ol>` : empty('Brak wpisów.', 'reports'))}
-      </main></div>`;
-  }
-  function ownerCompanyForm(c) {
-    const row = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
-    dialog(esc(c.name), `<dl class="company-facts">${row('Administrator', `${esc(c.admin?.name ?? '—')} (${esc(c.admin?.login ?? '')})`)}${row('Aktywne konta', `administratorzy ${c.admins}, kierownicy ${c.managers}, biuro ${c.office}, wykonawcy ${c.crew}`)}${row('Zlecenia', `${c.orders}, w tym otwarte ${c.openOrders}`)}${row('Miejsce', `zdjęcia ${nf(c.photosMb, 1)} MB (${c.photos}), dane ${nf(c.dataKb, 0)} KB`)}${row('Ostatnia aktywność', c.lastActivity ? stamp(c.lastActivity) : '—')}</dl>
-      <div class="form-grid">${field('Dostęp firmy', select('blocked', 'Dostęp', option('no', 'Aktywny', c.blockedAt ? 'yes' : 'no') + option('yes', 'Zablokowany', c.blockedAt ? 'yes' : 'no'), true))}${field('Limit zdjęć (MB)', input('quota', c.quotaMb, 'number', 'min="10" max="100000" step="10" required'))}</div>
-      <div class="block-reason" ${c.blockedAt ? '' : 'hidden'}>${field('Powód blokady (zobaczą go pracownicy firmy)', input('reason', c.blockReason ?? '', 'text', 'maxlength="200" placeholder="np. Brak płatności"'))}<p class="muted small">Blokada działa od razu: nikt z firmy nie zaloguje się ani nie zapisze zmian. Dane zostają i wrócą po odblokowaniu.</p></div>`,
-      submitButton('Zapisz'), async (data) => {
-        const blocked = data.get('blocked') === 'yes', reason = String(data.get('reason') ?? '').trim(), quota = Number(data.get('quota'));
-        if (owner.preview) Object.assign(c, { blockedAt: blocked ? c.blockedAt ?? new Date().toISOString() : null, blockReason: blocked ? reason : null, quotaMb: quota });
-        else { await Cloud.ownerCompany(c.id, blocked, reason, quota); await loadOwner(); }
-        notify('Zapisano ustawienia firmy.');
-      });
-  }
-  function ownerPasswordForm() {
-    dialog('Zmień hasło właściciela', `${field('Obecne hasło', input('old', '', 'password', 'required autocomplete="current-password"'))}${field('Nowe hasło (min. 10 znaków)', input('new1', '', 'password', 'required minlength="10" autocomplete="new-password"'))}${field('Powtórz nowe hasło', input('new2', '', 'password', 'required minlength="10" autocomplete="new-password"'))}`,
-      submitButton('Zmień hasło'), async (data) => {
-        if (data.get('new1') !== data.get('new2')) throw new Error('Nowe hasła nie są takie same.');
-        await Cloud.ownerPassword(data.get('old'), data.get('new1'));
-        notify('Hasło zmienione. Inne urządzenia zostały wylogowane.');
-      });
-  }
   function inviteForm() {
     const roles = isAdmin() ? ['crew', 'office', 'manager', 'admin'] : ['crew', 'office'];
     const linked = new Set((adminData?.users ?? []).map((u) => u.personId).filter(Boolean));
@@ -1283,14 +1178,7 @@
     'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
     scan() { openScanner(); },
     auth(el) { authScreen(el.dataset.mode); },
-    'open-owner'() { openOwner(); },
-    'leave-owner'() { leaveOwner(); },
-    'owner-preview'() { owner = { name: 'Jan Przykładowy', login: 'wlasciciel', preview: true }; ownerData = ownerSample(); renderOwner(); },
-    async 'owner-logout'() { if (!owner?.preview) await Cloud.ownerLogout(); owner = null; ownerData = null; authScreen('owner'); },
-    async 'owner-refresh'() { await loadOwner(); if (owner) notify('Odświeżono dane.'); },
-    'owner-filter'(el) { ownerFilter = el.dataset.value; renderOwner(); },
-    'owner-company'(el) { const c = ownerData?.companies.find((x) => x.id === el.dataset.key); if (c) ownerCompanyForm(c); },
-    'owner-password'() { ownerPasswordForm(); },
+    'login-who'(el) { authScreen('login', { who: el.dataset.who }); },
     'go-login'() { modePref.set(''); state = null; authScreen('login'); },
     'open-demo'() { modePref.set('demo'); repository.configure({ mode: 'demo', key: 'state', onCommit: null }); role = prefs.get('role', 'manager'); repository.read().then((data) => { state = data; enterApp(); }); },
     'enter-app'() { enterApp(); },
@@ -1348,7 +1236,6 @@
       else location.hash = next;
     }
     if (item.form?.id === 'dialog-form' && item.name === 'type' && item.form.elements.duration) item.form.elements.duration.value = state.settings.durations[item.value];
-    if (item.name === 'blocked' && item.form?.id === 'dialog-form') { item.form.querySelector('.block-reason').hidden = item.value !== 'yes'; return; }
     if (item.id === 'scan-file') { scanPhoto(item); return; }
     if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
@@ -1407,11 +1294,6 @@
     activeModal = null;
     if (deferredRefresh) { deferredRefresh = false; render(); }
   });
-  document.addEventListener('input', (event) => {
-    if (event.target.id !== 'owner-search' || !ownerData) return;
-    ownerQuery = event.target.value;
-    document.querySelector('#owner-list').innerHTML = ownerCompanies();
-  });
   document.addEventListener('dragstart', (event) => {
     const card = event.target.closest?.('[data-drag]');
     if (card) { event.dataTransfer.setData('text/plain', card.dataset.drag); event.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); }
@@ -1438,8 +1320,8 @@
     } catch (error) { notify(error.message); render(); }
   });
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#owner') { if (!owner) openOwner(); return; }
-    if (owner) return;
+    const login = loginHash();
+    if (login) { if (!cloud()) { modePref.set(''); state = null; authScreen('login', { who: login }); } else history.replaceState(null, '', '#dashboard'); return; }
     const inv = location.hash.match(/^#invite\/(\w+)/);
     if (inv) { if (!cloud()) { state = null; showInvite(inv[1]); } return; }
     if (!state) return;
@@ -1473,7 +1355,8 @@
         else render();
       } catch { notify('Nie udało się odświeżyć danych.'); }
     });
-    if (location.hash === '#owner') { await openOwner(); return; }
+    const login = loginHash();
+    if (login) { modePref.set(''); history.replaceState(null, '', '#dashboard'); }
     const invite = location.hash.match(/^#invite\/(\w+)/);
     if (invite) { await Cloud.logout().catch(() => {}); showInvite(invite[1]); return; }
     if (Cloud.session()?.token) {
@@ -1483,7 +1366,7 @@
     }
     const wantsDemo = location.hash === '#demo' || new URLSearchParams(location.search).has('demo');
     if (wantsDemo) modePref.set('demo');
-    if (modePref.get() !== 'demo') { authScreen('login'); return; }
+    if (modePref.get() !== 'demo') { authScreen('login', { who: login }); return; }
     state = await repository.read();
     enterApp();
   }
