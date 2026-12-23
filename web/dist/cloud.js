@@ -35,6 +35,18 @@
     return body;
   }
 
+  // ---------- Password field with a show/hide button (login screens of the app and the managers' panel) ----------
+  const eye = (off) => `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>${off ? '<path d="m4 4 16 16"/>' : ''}</svg>`;
+  const passwordBox = (input) => `<span class="pass-box">${input}<button type="button" class="pass-eye" aria-label="Pokaż hasło" title="Pokaż hasło" aria-pressed="false">${eye(false)}</button></span>`;
+  function showPassword(button, on) {
+    const text = on ? 'Ukryj hasło' : 'Pokaż hasło';
+    button.previousElementSibling.type = on ? 'text' : 'password';
+    button.setAttribute('aria-pressed', on); button.setAttribute('aria-label', text); button.title = text;
+    button.innerHTML = eye(on);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('.pass-eye'); if (b) showPassword(b, b.previousElementSibling.type === 'password'); });
+  document.addEventListener('submit', (e) => e.target.querySelectorAll?.('.pass-eye').forEach((b) => showPassword(b, false)), true);
+
   // ---------- Session ----------
   const session = () => store.get('ostav-session');
   const token = () => session()?.token;
@@ -270,7 +282,7 @@
 
   // ---------- Accounts ----------
   const api = {
-    CloudError, rpc, session, token, status: () => status, start, stop, pull, push: schedulePush, photoUrl, toRecords,
+    CloudError, passwordBox, rpc, session, token, status: () => status, start, stop, pull, push: schedulePush, photoUrl, toRecords,
     async login(login, password) { return remember(await rpc('desk_login', { p_login: login, p_password: password })); },
     async logout() { stop(); const t = token(); store.set('ostav-session', null); if (t) await rpc('desk_logout', { p_token: t }).catch(() => {}); },
     async recover(login, code, password) { return remember(await rpc('desk_recover', { p_login: login, p_code: code, p_new: password })); },

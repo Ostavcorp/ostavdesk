@@ -960,3 +960,9 @@ dialog.camera[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .price-details .small { margin-top: 10px; }
 .price-amount { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 9px; }
 .price-amount[hidden], .price-auto[hidden] { display: none; }
+.pass-box { position: relative; display: block; }
+.pass-box input { width: 100%; padding-right: 52px; }
+.pass-eye { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 48px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #9bc9d4; cursor: pointer; }
+.pass-eye:hover, .pass-eye[aria-pressed=true] { color: #b6ff4d; }
+.pass-eye:focus-visible { outline: 2px solid #00e5ff; outline-offset: -3px; }
+.pass-box input::-ms-reveal { display: none; }
