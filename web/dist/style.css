@@ -949,3 +949,5 @@ dialog.camera[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
   .crew-ui .heading-tools .btn.primary { order: -1; min-height: 60px; font-size: 1.08rem; }
   .report-detail .photo { width: calc(50% - 5px); height: 120px; }
 }
+.report-search { padding: 11px 15px; }
+.more-found { display: flex; justify-content: center; padding: 12px 15px 15px; }
