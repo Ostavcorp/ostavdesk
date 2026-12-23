@@ -1,8 +1,6 @@
 {
   "notes": [
-    "Naprawione zdjęcia z galerii w aplikacji Android.",
-    "Naprawiona synchronizacja: zmiany z telefonu nie giną.",
-    "Raporty mają własną stronę ze zdjęciami na górze.",
-    "Moje zlecenia: Do zrobienia, Wysłane i Zakończone oraz większe przyciski."
+    "Zlecenia pokazują tylko prace do zrobienia i w trakcie.",
+    "Wykonane prace są w Raportach, z wyszukiwarką."
   ]
 }

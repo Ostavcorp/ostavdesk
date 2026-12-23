@@ -88,7 +88,7 @@
   let selection = today();
   let month = selection.slice(0, 7);
   let filters = {};
-  let reportsTab = 'review';
+  let reportsTab = '', reportsQuery = '';
   let mineTab = 'todo', mineLimit = 20;
   let boardStart = monday(today());
   let boardMode = 'week';
@@ -199,7 +199,7 @@
     const pending = state.orders.filter((o) => o.status === 'review');
     const stats = [
       ['Nowe zlecenia', 'new', 'orders', 'blue', state.orders.filter((o) => o.status === 'new')],
-      ['Na dzisiaj', 'today', 'calendar', 'teal', state.orders.filter((o) => o.date === date)],
+      ['Na dzisiaj', 'today', 'calendar', 'teal', state.orders.filter((o) => o.date === date && isOpen(o))],
       ['W realizacji', 'active', 'tool', 'purple', state.orders.filter((o) => o.status === 'active')],
       ['Do weryfikacji', 'review', 'reports', 'amber', pending],
     ];
@@ -243,22 +243,25 @@
   function select(name, display, options, required = false) {
     return `<span class="select field-select"><select name="${name}" aria-label="${display}"${required ? ' required' : ''}>${options}</select>${icon('down', 16)}</span>`;
   }
+  // Orders still to do or in progress. Submitted and accepted ones live in „Raporty”.
+  const isOpen = (o) => !['review', 'closed'].includes(o.status);
+  const openStatuses = Object.fromEntries(Object.entries(statuses).filter(([key]) => isOpen({ status: key })));
+  const orderWords = (o) => [code(o), o.title, clientFor(state, o)?.name, siteFor(state, o)?.name, siteFor(state, o)?.address].join(' ').toLocaleLowerCase('pl');
   function orderResults() {
     const q = (filters.q ?? '').trim().toLocaleLowerCase('pl');
-    const list = state.orders.filter((o) => {
-      const words = [code(o), o.title, clientFor(state, o)?.name, siteFor(state, o)?.name, siteFor(state, o)?.address].join(' ').toLocaleLowerCase('pl');
-      const assignee = filters.assignee ?? '';
-      return (!q || words.includes(q)) && (!filters.type || filters.type === o.type)
-        && (!filters.status || filters.status === o.status) && (!filters.date || filters.date === o.date) && (!filters.priority || filters.priority === o.priority)
-        && (!assignee || assignee === o.assignment || (assignee.startsWith('person:') && assignedTo(state, o, assignee.slice(7))));
-    });
+    const assignee = filters.assignee ?? '';
+    const found = state.orders.filter((o) => (!q || orderWords(o).includes(q)) && (!filters.type || filters.type === o.type)
+        && (!filters.date || filters.date === o.date) && (!filters.priority || filters.priority === o.priority)
+        && (!assignee || assignee === o.assignment || (assignee.startsWith('person:') && assignedTo(state, o, assignee.slice(7)))));
+    const list = found.filter((o) => isOpen(o) && (!filters.status || filters.status === o.status));
+    const done = q ? found.filter((o) => !isOpen(o)).length : 0;
     const shown = list.slice(0, 80);
-    return `<div class="results-count">Liczba zleceń: ${list.length}${list.length > shown.length ? ` · pokazano ${shown.length} najnowszych, zawęź filtry` : ''}</div>${orderTable(shown)}`;
+    return `<div class="results-count">W toku: ${list.length}${list.length > shown.length ? ` · pokazano ${shown.length} najnowszych, zawęź filtry` : ''}</div>${list.length ? orderTable(shown) : empty('Brak zleceń w toku.', 'check')}${done ? `<div class="more-found">${button(`Wykonane w Raportach: ${done}`, 'find-reports', 'reports')}</div>` : ''}`;
   }
   function orders() {
-    return `${heading('Zlecenia', 'Planuj wizyty i sprawdzaj postęp prac.', newOrder())}<section class="panel">
+    return `${heading('Zlecenia', 'Do zrobienia i w trakcie. Wykonane znajdziesz w Raportach.', newOrder())}<section class="panel">
       <form class="filters" id="filters" role="search"><label class="search-field">${icon('search', 19)}<input name="q" type="search" placeholder="Szukaj zleceń, klientów lub adresów" aria-label="Szukaj zleceń" value="${esc(filters.q)}"></label>
-      ${select('type', 'Typ zlecenia', option('', 'Wszystkie typy') + opts(types, filters.type))}${select('status', 'Status zlecenia', option('', 'Wszystkie statusy') + opts(statuses, filters.status))}${select('priority', 'Priorytet', option('', 'Każdy priorytet') + opts(priorities, filters.priority))}
+      ${select('type', 'Typ zlecenia', option('', 'Wszystkie typy') + opts(types, filters.type))}${select('status', 'Status zlecenia', option('', 'Wszystkie w toku') + opts(openStatuses, filters.status))}${select('priority', 'Priorytet', option('', 'Każdy priorytet') + opts(priorities, filters.priority))}
       ${select('assignee', 'Wykonawca', assignOptions(filters.assignee).replace('Bez przydziału', 'Wszyscy wykonawcy'))}
       <input type="date" name="date" aria-label="Data zlecenia" value="${esc(filters.date)}">${button('Wyczyść', 'clear-filters')}</form><div id="order-results" aria-live="polite">${orderResults()}</div></section>`;
   }
@@ -285,13 +288,20 @@
       ${list.length ? orderCards(list.slice(0, mineLimit)) : empty(none, 'check')}${list.length > mineLimit ? `<div class="more">${button('Pokaż więcej', 'mine-more', 'down')}</div>` : ''}`;
   }
 
+  const reportTabs = { review: 'Do weryfikacji', returned: 'Do poprawy', closed: 'Zaakceptowane', draft: 'Szkice' };
+  const inTab = (o, key) => Boolean(o.report) && (key === 'draft' ? o.status === 'active' : o.status === key);
+  const currentTab = () => reportsTab || (viewOrders().some((o) => inTab(o, 'review')) ? 'review' : 'closed');
+  function reportResults() {
+    const tab = currentTab(), q = reportsQuery.trim().toLocaleLowerCase('pl');
+    const list = viewOrders().filter((o) => inTab(o, tab) && (!q || orderWords(o).includes(q))).sort((a, b) => String(b.report.submittedAt ?? '').localeCompare(String(a.report.submittedAt ?? '')));
+    const shown = list.slice(0, 80);
+    return `${list.length > shown.length ? `<div class="results-count">Raporty: ${list.length} · pokazano ${shown.length} najnowszych, użyj wyszukiwania</div>` : ''}${list.length ? orderTable(shown, false, 'report') : empty(q ? 'Nic nie znaleziono w tej kategorii.' : 'Brak raportów w tej kategorii.', 'reports')}`;
+  }
   function reports() {
-    const tabs = { review: 'Do weryfikacji', returned: 'Do poprawy', closed: 'Zaakceptowane', draft: 'Szkice' };
-    const all = viewOrders().filter((o) => o.report);
-    const matches = (o, key) => key === 'draft' ? o.status === 'active' : o.status === key;
-    const list = all.filter((o) => matches(o, reportsTab));
-    return `${heading('Raporty', 'Sprawdzaj wykonane prace i śledź status weryfikacji.')}<section class="panel">
-      <div class="tabs" aria-label="Stan raportu">${Object.entries(tabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === reportsTab ? 'selected' : ''}" type="button" aria-pressed="${key === reportsTab}">${title} <small>${all.filter((o) => matches(o, key)).length}</small></button>`).join('')}</div>${list.length ? orderTable(list, false, 'report') : empty('Brak raportów w tej kategorii.', 'reports')}</section>`;
+    const all = viewOrders(), tab = currentTab();
+    return `${heading('Raporty', 'Wykonane prace: do sprawdzenia, do poprawy i zaakceptowane.')}<section class="panel">
+      <div class="tabs" role="group" aria-label="Stan raportu">${Object.entries(reportTabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === tab ? 'selected' : ''}" type="button" aria-pressed="${key === tab}">${title} <small>${all.filter((o) => inTab(o, key)).length}</small></button>`).join('')}</div>
+      <div class="report-search"><label class="search-field">${icon('search', 19)}<input id="report-q" type="search" placeholder="Szukaj raportów, klientów lub adresów" aria-label="Szukaj raportów" value="${esc(reportsQuery)}"></label></div><div id="report-results" aria-live="polite">${reportResults()}</div></section>`;
   }
 
   function calendar() {
@@ -1281,6 +1291,7 @@
       else filters.status = el.dataset.key;
       location.hash = '#orders';
     },
+    'find-reports'() { reportsQuery = filters.q ?? ''; reportsTab = 'closed'; if (!viewOrders().some((o) => inTab(o, 'closed') && orderWords(o).includes(reportsQuery.trim().toLocaleLowerCase('pl')))) reportsTab = 'review'; location.hash = '#reports'; },
     'clear-filters'() { filters = {}; render(); document.querySelector('[name=q]')?.focus(); },
     'mine-tab'(el) { mineTab = el.dataset.key; mineLimit = 20; render(); document.querySelector('.big-tabs .selected')?.focus(); },
     'mine-more'() { mineLimit += 20; render(); },
@@ -1457,6 +1468,7 @@
   document.addEventListener('input', (event) => {
     if (event.target.name === 'zip' && event.target.closest('[data-address]')) { zipTyped(event.target.form); return; }
     if (event.target.name === 'city' && event.target.closest('[data-address]')) { cityTyped(event.target.form); return; }
+    if (event.target.id === 'report-q') { reportsQuery = event.target.value; document.querySelector('#report-results').innerHTML = reportResults(); return; }
     if (event.target.form?.id !== 'filters') return;
     filters = Object.fromEntries(new FormData(event.target.form));
     document.querySelector('#order-results').innerHTML = orderResults();
