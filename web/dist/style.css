@@ -1021,3 +1021,5 @@ dialog.sign-pad[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) a
   .clients-table td[data-label]::before { content: attr(data-label) ": "; }
   .clients-table td .text-link { display: inline-flex; align-items: center; min-height: 36px; }
 }
+.date-field { display: inline-flex; align-items: center; gap: 6px; color: #9bc9d4; font-weight: 650; }
+@media (max-width: 760px) { .date-field { flex: 1 1 130px; min-width: 0; } .date-field input { flex: 1; min-width: 0; } #report-filters .btn { flex: 1 1 130px; justify-content: center; } }

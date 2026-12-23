@@ -1,4 +1,4 @@
-const cacheName = 'ostavdesk-shell-19';
+const cacheName = 'ostavdesk-shell-20';
 const assets = [
   './index.html', './style.css', './calc.js', './domain.js', './cloud.js', './app.js', './icon.svg',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
