@@ -267,19 +267,32 @@
   }
 
   const actions = {
+    siteFields(fields) {
+      const zip = clean(fields.zip), city = clean(fields.city), street = clean(fields.street), name = clean(fields.location) || 'Adres główny';
+      if (zip && !/^\d{2}-\d{3}$/.test(zip)) fail('Kod pocztowy musi mieć format 00-000.');
+      if (!city) fail('Podaj miejscowość.');
+      const lat = fields.lat ? Number(fields.lat) : null, lng = fields.lng ? Number(fields.lng) : null;
+      const exact = Number.isFinite(lat) && Number.isFinite(lng) && lat && lng;
+      return { name, street, zip, city, address: [street, [zip, city].filter(Boolean).join(' ')].filter(Boolean).join(', '), lat: exact ? lat : null, lng: exact ? lng : null };
+    },
     saveClient(state, fields, id, by = 'Biuro') {
       const name = clean(fields.name), phone = clean(fields.phone), email = clean(fields.email);
-      const location = clean(fields.location), address = clean(fields.address);
-      if (!location || !address || (!id && (!name || !phone || !email))) fail('Uzupełnij dane klienta i obiektu.');
-      const site = { id: uid(), name: location, address, lat: null, lng: null };
+      if (!name) fail('Podaj nazwę firmy lub imię i nazwisko.');
       if (id) {
         const client = state.clients.find((item) => item.id === id) ?? fail('Nie znaleziono klienta.');
-        client.sites.push(site);
-        audit(state, by, `Dodano obiekt „${location}” klientowi ${client.name}`);
+        Object.assign(client, { name, phone, email });
+        audit(state, by, `Zmieniono dane klienta ${name}`);
         return;
       }
-      state.clients.push({ id: uid(), name, phone, email, sites: [site], contract: null });
+      state.clients.push({ id: uid(), name, phone, email, sites: [{ id: uid(), ...actions.siteFields(fields) }], contract: null });
       audit(state, by, `Utworzono klienta ${name}`);
+    },
+    saveSite(state, fields, clientId, siteId, by = 'Biuro') {
+      const client = state.clients.find((item) => item.id === clientId) ?? fail('Nie znaleziono klienta.');
+      const data = actions.siteFields(fields);
+      if (siteId) Object.assign(client.sites.find((item) => item.id === siteId) ?? fail('Nie znaleziono obiektu.'), data);
+      else client.sites.push({ id: uid(), ...data });
+      audit(state, by, `${siteId ? 'Zmieniono' : 'Dodano'} obiekt „${data.name}” (${client.name})`);
     },
     saveContract(state, clientId, fields, by) {
       const client = state.clients.find((item) => item.id === clientId) ?? fail('Nie znaleziono klienta.');
@@ -307,7 +320,7 @@
     saveOrder(state, fields, id, by, photos = []) {
       const title = clean(fields.title), description = clean(fields.description), phone = clean(fields.phone);
       const { clientId, siteId, type, date, start, assignment } = fields;
-      if (!title || !description || !phone || !types[type] || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !start) fail('Uzupełnij dane zlecenia.');
+      if (!title || !description || !types[type] || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !start) fail('Uzupełnij dane zlecenia.');
       if (!siteFor(state, { clientId, siteId })) fail('Wybierz prawidłowy obiekt klienta.');
       if (assignment && !assigneeFor(state, assignment)) fail('Wybierz prawidłowego wykonawcę.');
       const priority = priorities[fields.priority] ? fields.priority : 'normal';
