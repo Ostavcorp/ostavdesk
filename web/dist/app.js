@@ -115,9 +115,10 @@
   const canManage = () => !staff();
   const canReview = () => role === 'manager';
   const canMoney = () => !staff();
-  const ctx = () => ({ settings: state.settings, items: state.items, contractFor: (o) => contractFor(state, o), crewSizeFor: (o) => crewSizeFor(state, o) });
+  const ctx = () => ({ settings: state.settings, items: state.items, defaultPricing: defaultPricing(), contractFor: (o) => contractFor(state, o), crewSizeFor: (o) => crewSizeFor(state, o) });
   const slaOf = (o) => C.sla(o, state.settings, contractFor(state, o));
-  const costOf = (o) => C.costing(o, { settings: state.settings, items: state.items, contract: contractFor(state, o), crewSize: crewSizeFor(state, o) });
+  const defaultPricing = () => cloud() ? 'none' : 'auto';
+  const costOf = (o) => C.costing(o, { settings: state.settings, items: state.items, defaultPricing: defaultPricing(), contract: contractFor(state, o), crewSize: crewSizeFor(state, o) });
   function slaChip(o) {
     const s = slaOf(o);
     if (!s || o.status === 'closed' && !o.completedAt) return '';
@@ -359,7 +360,8 @@
     }).join('')}</div>`;
   }
 
-  function reportBody(o) {
+  const signatureBox = (r) => r.signature ? `<div class="signature-view"><img src="${esc(r.signature.image)}" alt="Podpis klienta"><span>${[esc(r.signature.name), stamp(r.signature.at)].filter(Boolean).join(' · ')}</span></div>` : '<p class="muted">Bez podpisu.</p>';
+  function reportBody(o, withSignature = true) {
     const report = o.report;
     return `<div class="panel-body report-detail">
       ${report.decision ? `<div class="callout ${o.status === 'returned' ? 'rose' : 'teal'}">${icon(o.status === 'returned' ? 'alert' : 'check', 19)}<div><b>${o.status === 'returned' ? 'Powód zwrotu' : 'Uwagi kierownika'}</b><p>${esc(report.decision)}</p></div></div>` : ''}
@@ -368,7 +370,7 @@
       <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p>
       ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
       <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
-      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${[esc(report.signature.name), stamp(report.signature.at)].filter(Boolean).join(' · ')}</span></div>` : '<h3>Podpis klienta</h3><p class="muted">Bez podpisu.</p>'}
+      ${withSignature ? `<h3>Podpis klienta</h3>${signatureBox(report)}` : ''}
       ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`;
   }
   function reportView(id) {
@@ -382,7 +384,7 @@
     const facts = [['Klient', clientFor(state, o)?.name], ['Adres', site?.address], ['Wykonawca', assigneeFor(state, o.assignment)?.name ?? '—'], ['Czas pracy', `${nf(r.hours, 2)} h`], ['Dojazd', `${nf(r.km ?? 0)} km`], ...(r.materials ?? []).map((m) => { const it = state.items.find((x) => x.id === m.itemId); return [it?.name ?? 'Materiał', `${nf(m.qty, 2)} ${it?.unit ?? ''}`]; })];
     return `<div class="back">${actionLink('Wszystkie raporty', 'reports')}</div>
       <div class="detail-label">${code(o)} ${typeTag(o.type)} ${badge(o.status)}</div>${heading(`Raport: ${esc(o.title)}`, '', tools.join(''))}
-      <div class="details-grid"><div class="stack">${panel('Zdjęcia i opis', reportBody(o))}</div><div class="stack">${panel('Podsumowanie', `<dl class="panel-body report-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`)}${o.comments.length ? panel('Komentarze', `<div class="panel-body comment-list">${o.comments.map((item) => `<article><div><b>${esc(item.by)}</b><small>${stamp(item.at)}</small></div><p class="preserve">${esc(item.text)}</p></article>`).join('')}</div>`) : ''}</div></div>`;
+      <div class="details-grid"><div class="stack">${panel('Zdjęcia i opis', reportBody(o, false))}</div><div class="stack">${panel('Podsumowanie', `<dl class="panel-body report-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`)}${panel('Podpis klienta', `<div class="panel-body">${signatureBox(r)}</div>`)}${canMoney() ? financePanel(o) : ''}${o.comments.length ? panel('Komentarze', `<div class="panel-body comment-list">${o.comments.map((item) => `<article><div><b>${esc(item.by)}</b><small>${stamp(item.at)}</small></div><p class="preserve">${esc(item.text)}</p></article>`).join('')}</div>`) : ''}</div></div>`;
   }
 
   function orderDetails(id) {
@@ -423,15 +425,32 @@
     return panel('SLA', `<div class="panel-body">${bar(`Reakcja · ${nf(x.targets.react, 2)} h rob.`, x.reaction, Boolean(o.assignedAt), o.assignedAt ? `przydzielono po ${hm(x.reaction.minutes)}` : '')}${bar(`Realizacja · ${nf(x.targets.fix, 2)} h rob.`, x.resolution, Boolean(o.completedAt), o.completedAt ? '' : `zostało ${hm(x.resolution.minutesLeft)} roboczych`)}<p class="muted small">${prioTag(o.priority)} ${contract ? `Umowa ${esc(contract.number)} · ${contract.level === 'premium' ? 'Premium (czasy ×0,5)' : 'Standard'}` : 'Bez umowy — czasy domyślne'} · liczone w godzinach pracy ${state.settings.workday.start}:00–${state.settings.workday.end}:00, bez weekendów i świąt.</p></div>`);
   }
   function financePanel(o) {
-    const c = costOf(o);
-    const row = (label, qty, cost, sale) => `<tr><td>${label}${qty ? `<small>${qty}</small>` : ''}</td><td>${zl(cost)}</td><td>${zl(sale)}</td></tr>`;
-    const estimate = !o.report?.submittedAt;
-    return panel(estimate ? 'Kosztorys (szacunek)' : 'Rozliczenie', `<div class="panel-body"><table class="money-table"><thead><tr><th></th><th>Koszt</th><th>Sprzedaż</th></tr></thead><tbody>
-      ${row('Robocizna', `${nf(c.hours, 2)} h × ${c.people} os. · ${zl(c.rate)}/h${c.discount ? ` · rabat ${nf(c.discount * 100)}%` : ''}`, c.lines.labour.cost, c.lines.labour.sale)}
-      ${row('Dojazd', `${nf(c.km)} km`, c.lines.travel.cost, c.lines.travel.sale)}
-      ${row('Materiały', c.lines.materials.list.map((m) => `${esc(m.name)} ${nf(m.qty, 2)} ${esc(m.unit)}`).join(', '), c.lines.materials.cost, c.lines.materials.sale)}
-      </tbody><tfoot><tr><td>Razem netto</td><td>${zl(c.cost)}</td><td>${zl(c.net)}</td></tr><tr><td>VAT ${nf(state.settings.vat)}%</td><td></td><td>${zl(c.vat)}</td></tr><tr class="gross"><td>Brutto</td><td></td><td>${zl(c.gross)}</td></tr></tfoot></table>
-      <div class="margin-box ${c.marginPct >= 35 ? 'good' : c.marginPct >= 15 ? 'mid' : 'bad'}"><span>Marża</span><b>${zl(c.margin)}</b><em>${nf(c.marginPct)}%</em></div></div>`);
+    const c = costOf(o), key = `data-key="${esc(o.id)}"`;
+    if (!c.priced) return panel('Cena', '<div class="panel-body"><p class="muted">Cena nie jest ustawiona. To zlecenie nie wlicza się do przychodu.</p></div>', canManage() ? button('Ustaw cenę', 'set-price', 'plus', '', key) : '');
+    const row = (label, qty, cost, sale) => `<tr><td>${label}${qty ? `<small>${qty}</small>` : ''}</td><td>${zl(cost)}</td><td>${sale === null ? '' : zl(sale)}</td></tr>`;
+    const fixed = c.pricing === 'fixed', auto = (n) => fixed ? null : n;
+    const estimate = !fixed && !o.report?.submittedAt;
+    return panel(estimate ? 'Cena (szacunek)' : 'Cena', `<div class="panel-body"><dl class="price-box"><div><dt>Netto</dt><dd>${zl(c.net)}</dd></div><div><dt>VAT ${nf(state.settings.vat)}%</dt><dd>${zl(c.vat)}</dd></div><div class="gross"><dt>Brutto</dt><dd>${zl(c.gross)}</dd></div></dl>
+      <p class="muted small">${fixed ? 'Cena wpisana w zleceniu.' : 'Policzona według stawek z Ustawień lub umowy klienta.'}</p>
+      <details class="price-details"><summary>Koszt własny i marża</summary><table class="money-table"><thead><tr><th></th><th>Koszt</th><th>${fixed ? '' : 'Sprzedaż'}</th></tr></thead><tbody>
+      ${row('Robocizna', `${nf(c.hours, 2)} h × ${c.people} os.${fixed ? '' : ` · ${zl(c.rate)}/h${c.discount ? ` · rabat ${nf(c.discount * 100)}%` : ''}`}`, c.lines.labour.cost, auto(c.lines.labour.sale))}
+      ${row('Dojazd', `${nf(c.km)} km`, c.lines.travel.cost, auto(c.lines.travel.sale))}
+      ${row('Materiały', c.lines.materials.list.map((m) => `${esc(m.name)} ${nf(m.qty, 2)} ${esc(m.unit)}`).join(', '), c.lines.materials.cost, auto(c.lines.materials.sale))}
+      </tbody><tfoot><tr><td>Razem netto</td><td>${zl(c.cost)}</td><td>${zl(c.net)}</td></tr></tfoot></table>
+      <div class="margin-box ${c.marginPct >= 35 ? 'good' : c.marginPct >= 15 ? 'mid' : 'bad'}"><span>Marża</span><b>${zl(c.margin)}</b><em>${nf(c.marginPct)}%</em></div>
+      <p class="muted small">Koszty liczymy ze stawek: ${zl(state.settings.costRate)}/h, ${zl(state.settings.kmCost)}/km. Zmienisz je w Ustawieniach.</p></details></div>`, canManage() ? button('Zmień', 'set-price', 'edit', '', key) : '');
+  }
+  function priceFields(o) {
+    const mode = o?.pricing ?? (o ? defaultPricing() : 'none');
+    return `<div class="price-fields" data-price><div class="form-grid">${field('Cena', select('pricing', 'Cena', option('none', 'Bez ceny', mode) + option('fixed', 'Wpiszę kwotę', mode) + option('auto', 'Policz według stawek', mode)))}
+      <div class="price-amount" ${mode === 'fixed' ? '' : 'hidden'}>${field('Kwota (zł)', input('price', o?.price ?? '', 'number', 'min="0" step="0.01" inputmode="decimal" placeholder="np. 1500"'))}${field('Rodzaj', select('priceKind', 'Rodzaj kwoty', option('net', 'netto', o?.priceKind ?? 'net') + option('gross', 'brutto', o?.priceKind)))}</div></div>
+      <p class="muted small price-auto" ${mode === 'auto' ? '' : 'hidden'}>Czas × stawka + dojazd + materiały. Teraz: ${zl(state.settings.hourRate)}/h i ${zl(state.settings.kmRate)}/km netto. Zmienisz to w Ustawieniach.</p></div>`;
+  }
+  function priceDialog(order) {
+    dialog('Cena zlecenia', priceFields(order), submitButton('Zapisz'), async (data) => {
+      state = await repository.write((db) => actions.setPrice(db, order.id, Object.fromEntries(data), actor()));
+      notify('Zapisano cenę.');
+    });
   }
   function workPanel(o) {
     const log = o.log ?? [];
@@ -966,9 +985,10 @@
       ${r.notes ? `<h3>Uwagi</h3><p class="preserve">${esc(r.notes)}</p>` : ''}
       <h3>Czas pracy i materiały</h3><p>Czas pracy na miejscu: <b>${nf(r.hours ?? 0, 2)} h</b>${r.km ? ` · dojazd ${nf(r.km)} km` : ''}</p>${r.materials?.length ? `<ul class="plain">${r.materials.map((m) => { const it = state.items.find((i) => i.id === m.itemId); return `<li>${esc(it?.name)} — ${nf(m.qty, 2)} ${esc(it?.unit)}</li>`; }).join('')}</ul>` : ''}
       ${r.after.length ? `<h3>Dokumentacja zdjęciowa</h3>${gallery(r.after)}` : ''}
+      ${canMoney() && costOf(o).priced ? (() => { const c = costOf(o); return `<h3>Wartość prac</h3><p>Netto ${zl(c.net)} · VAT ${nf(state.settings.vat)}% ${zl(c.vat)} · <b>Brutto ${zl(c.gross)}</b></p>`; })() : ''}
       <div class="protocol-sign"><div><span class="sign-box">${r.signature ? `<img src="${esc(r.signature.image)}" alt="Podpis">` : ''}</span><small>Podpis zleceniodawcy${r.signature ? `: ${[esc(r.signature.name), stamp(r.signature.at)].filter(Boolean).join(', ')}` : ''}</small></div>
       <div><span class="sign-box accept">${accepted ? `${icon('check', 22)} Zaakceptowano` : 'Oczekuje na weryfikację'}</span><small>${accepted ? `${esc(accepted.by)}, ${stamp(accepted.at)}` : 'Kierownik'}</small></div></div>
-      <footer>Dokument wygenerowany w OstavDesk (wersja demonstracyjna).</footer></article>`;
+      <footer>Dokument wygenerowany w OstavDesk${cloud() ? '' : ' (wersja demonstracyjna)'}.</footer></article>`;
   }
 
   const tour = [
@@ -1114,6 +1134,7 @@
       <div class="form-grid three">${field('Typ zlecenia', select('type','Typ zlecenia',opts(types,order?.type),true))}${field('Priorytet', select('priority','Priorytet',opts(priorities,order?.priority ?? 'normal'),true))}${field('Telefon kontaktowy', input('phone', order?.phone ?? c.phone,'tel','maxlength="40"'))}</div>
       <div class="form-grid">${field('Urządzenie (opcjonalnie)', select('equipmentId','Urządzenie', equipmentOptions(c.id, order?.equipmentId ?? presetEquipment)))}${field('Planowany czas (h)', input('duration', order?.duration ?? state.settings.durations[order?.type ?? 'installation'], 'number', 'min="0.25" max="24" step="0.25" required'))}</div>
       <div class="form-grid time-fields">${field('Data',input('date',order?.date ?? presetDate ?? today(),'date','required'))}${field('Godzina',input('start',order?.start ?? '09:00','time','required'))}${field('Wykonawca',select('assignment','Wykonawca',assignOptions(order?.assignment ?? presetAssign)))}</div>
+      ${priceFields(order)}
       ${field('Opis prac',area('description',order?.description,'required maxlength="4000"'))}${photoField('Zdjęcia zlecenia','photos')}`,
       submitButton(order ? 'Zapisz zmiany' : 'Utwórz zlecenie'), async (data) => {
         const photos = await readPhotos('photos');
@@ -1339,6 +1360,7 @@
     },
     'pick-files'(el) { el.parentElement.querySelector('input[type=file]').click(); },
     'shot-remove'(el) { const [x] = shots[el.dataset.name].splice(Number(el.dataset.i), 1); URL.revokeObjectURL(x.url); drawShots(el.dataset.name); },
+    'set-price'(el, order) { if (canManage() && order) priceDialog(order); },
     assign(el, order) { if (canManage() && order) assignDialog(order); },
     'edit-order'(el, order) { if (canManage() && order) orderForm(order); },
     'move-order'(el, order) {
@@ -1453,6 +1475,7 @@
     const photoBox = item.type === 'file' && item.closest('[data-photos]');
     if (photoBox) { addShots(photoBox.dataset.photos, [...item.files]); item.value = ''; return; }
     if (item.id === 'scan-file') { scanPhoto(item); return; }
+    if (item.name === 'pricing') { const box = item.closest('[data-price]'); box.querySelector('.price-amount').hidden = item.value !== 'fixed'; box.querySelector('.price-auto').hidden = item.value !== 'auto'; if (item.value === 'fixed') item.form.elements.price.focus(); return; }
     if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
     if (item.id === 'map-date') { mapDate = item.value || today(); render(); }
