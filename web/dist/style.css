@@ -896,3 +896,15 @@ legend small { color: var(--muted); font-weight: 500; }
 .town-list button { display: grid; gap: 1px; min-height: 44px; padding: 6px 10px; border: 1px solid #0f3a49; border-radius: 8px; background: #08222f; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .town-list button:hover, .town-list button:focus-visible { border-color: #00e5ff; background: #0b3040; }
 .town-list small { color: #8fb4c2; }
+.order-table tr[data-href] { cursor: pointer; }
+.order-table tr[data-href]:hover .order-title { color: #70ddff; text-decoration: underline; }
+.btn.pick { min-height: 38px; padding: 6px 12px; border-color: #8a6a1f; color: #ffe3a1; }
+.pick-title { margin: 14px 0 7px; font-size: .9rem; color: #9bc9d4; }
+.pick-list { display: grid; gap: 7px; }
+.pick-row { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid #145a70; border-radius: 11px; background: #08222f; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pick-row > span:nth-of-type(1), .pick-row > span:last-of-type { min-width: 0; }
+.pick-row > span:last-of-type { flex: 1; }
+.pick-row small { display: block; color: #8fb4c2; overflow-wrap: anywhere; }
+.pick-row em { flex: none; font-style: normal; font-size: .8rem; color: #9bc9d4; }
+.pick-row:hover, .pick-row:focus-visible { border-color: #00e5ff; background: #0b3040; }
+.pick-row.selected { border-color: #b6ff4d; }

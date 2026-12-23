@@ -185,10 +185,10 @@
     if (!list.length) return empty('Brak zleceń do wyświetlenia.');
     return `<table class="order-table ${compact ? 'compact' : ''}"><thead><tr><th>Zlecenie</th><th>${compact ? 'Termin' : 'Klient / obiekt'}</th>${compact ? '' : '<th>Termin</th>'}<th>Wykonawca</th><th>Priorytet / SLA</th><th>Status</th></tr></thead><tbody>${list.map((o) => {
       const owner = assigneeFor(state, o.assignment);
-      return `<tr><td><a class="order-title" href="${routeLink('order', o.id)}">${esc(o.title)}</a><div class="order-meta"><span>${code(o)}</span>${typeTag(o.type)}</div></td>
+      return `<tr data-href="${routeLink('order', o.id)}"><td><a class="order-title" href="${routeLink('order', o.id)}">${esc(o.title)}</a><div class="order-meta"><span>${code(o)}</span>${typeTag(o.type)}</div></td>
         ${compact ? '' : `<td data-label="Klient"><b>${esc(clientFor(state, o)?.name)}</b><small>${esc(siteFor(state, o)?.name)}</small></td>`}
         <td data-label="Termin"><b>${o.date === today() ? 'Dzisiaj' : shortDate(o.date)}</b><small>${esc(o.start)}</small></td>
-        <td class="assignee-cell" data-label="Wykonawca">${owner ? `<span class="assignee">${avatar(owner.name, owner.color ?? 'purple')}<span>${esc(owner.name)}</span></span>` : '<span class="muted">Bez przydziału</span>'}</td>
+        <td class="assignee-cell" data-label="Wykonawca">${owner ? `<span class="assignee">${avatar(owner.name, owner.color ?? 'purple')}<span>${esc(owner.name)}</span></span>` : canManage() && ['new', 'assigned', 'moved'].includes(o.status) ? button('Wybierz', 'assign', 'team', 'pick', `data-key="${esc(o.id)}" aria-label="Wybierz wykonawcę: ${esc(o.title)}"`) : '<span class="muted">Bez przydziału</span>'}</td>
         <td data-label="SLA"><span class="prio-sla">${prioTag(o.priority)}${slaChip(o)}</span></td><td class="status-cell">${badge(o.status)}</td></tr>`;
     }).join('')}</tbody></table>`;
   }
@@ -348,6 +348,7 @@
     const assignee = assigneeFor(state, o.assignment);
     const controls = [];
     if (canManage() && !['review','closed'].includes(o.status)) controls.push(button('Edytuj', 'edit-order', 'edit', '', key));
+    if (canManage() && ['new','assigned','moved'].includes(o.status)) controls.push(button(assignee ? 'Zmień wykonawcę' : 'Wybierz wykonawcę', 'assign', 'team', assignee ? '' : 'primary', key));
     if (canManage() && ['new','assigned','moved'].includes(o.status)) controls.push(button('Przełóż', 'move-order', 'calendar', '', key));
     if (staff() && ['assigned','moved'].includes(o.status) && !o.log?.some((l) => l.state === 'travel')) controls.push(button('W drodze', 'travel', 'truck', '', key));
     if (staff() && ['assigned','moved'].includes(o.status)) controls.push(button('Na miejscu — rozpocznij', 'begin', 'play', 'primary', key));
@@ -974,6 +975,20 @@
     modal.showModal();
   }
 
+  function assignDialog(order) {
+    const sameDay = (value) => state.orders.filter((o) => o.assignment === value && o.date === order.date && o.id !== order.id && o.status !== 'closed').length;
+    const row = (value, name, info, color) => { const n = sameDay(value); return `<button type="submit" class="pick-row ${order.assignment === value ? 'selected' : ''}" value="${esc(value)}">${avatar(name, color)}<span><b>${esc(name)}</b><small>${esc(info)}</small></span><em>${n ? `zleceń tego dnia: ${n}` : 'brak zleceń tego dnia'}</em></button>`; };
+    const crews = state.teams.map((t) => { const people = state.people.filter((p) => p.teamId === t.id); return row(`team:${t.id}`, t.name, people.map((p) => p.name).join(', ') || 'Brak osób w ekipie', t.color); }).join('');
+    const people = state.people.map((p) => row(`person:${p.id}`, p.name, [p.title, state.teams.find((t) => t.id === p.teamId)?.name].filter(Boolean).join(' · '), 'purple')).join('');
+    dialog('Kto jedzie?', `<p class="muted">${esc(order.title)} · ${shortDate(order.date)}, ${esc(order.start)}</p>
+      ${crews ? `<h3 class="pick-title">Ekipy</h3><div class="pick-list">${crews}</div>` : ''}${people ? `<h3 class="pick-title">Pracownicy</h3><div class="pick-list">${people}</div>` : ''}
+      ${crews || people ? '' : '<p>Nie masz jeszcze pracowników ani ekip.</p>'}<p class="small"><a class="text-link" href="#team" data-close-link>Dodaj ekipę lub pracownika</a></p>`,
+      order.assignment ? submitButton('Usuń przydział', '', '') : '', async (data, command) => {
+        state = await repository.write((db) => actions.plan(db, order.id, command, order.date, actor()));
+        render();
+        notify(command ? `Przydzielono: ${assigneeFor(state, command).name}.` : 'Usunięto przydział.');
+      });
+  }
   function orderForm(order, clientId = '', presetAssign, presetDate, presetEquipment = '') {
     if (!state.clients.length) { notify('Najpierw dodaj klienta (Klienci → Nowy klient).'); location.hash = '#clients'; return; }
     const c = state.clients.find((item) => item.id === (order?.clientId ?? clientId)) ?? state.clients[0];
@@ -1199,6 +1214,7 @@
       state = await repository.write((db) => actions.saveContract(db, el.dataset.key, { remove: true }, actor()));
       modal.close(); render(); notify('Usunięto umowę.');
     },
+    assign(el, order) { if (canManage() && order) assignDialog(order); },
     'edit-order'(el, order) { if (canManage() && order) orderForm(order); },
     'move-order'(el, order) {
       if (!canManage() || !order) return;
@@ -1293,6 +1309,9 @@
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-act]');
+    if (event.target.closest('[data-close-link]')) { modal.close(); return; }
+    const row = !button && !event.target.closest('a, button, input, select, label') && event.target.closest('tr[data-href]');
+    if (row && !String(getSelection())) { location.hash = row.dataset.href; return; }
     if (!button) return;
     interactions[button.dataset.act]?.(button, state ? viewOrders().find((o) => o.id === button.dataset.key) : undefined);
   });
