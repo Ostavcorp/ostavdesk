@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OstavDesk — zlecenia, ekipy i raporty serwisowe</title>
+  <meta name="description" content="OstavDesk: planowanie ekip, zlecenia z SLA, raporty ze zdjęciami i podpisem klienta, magazyn, urządzenia i analityka dla firm instalacyjnych i serwisowych.">
+  <meta name="theme-color" content="#020b16">
+  <link rel="icon" href="app/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <style>
+    :root { --bg: #020b16; --panel: #071b27; --line: #134356; --ink: #eaf8ff; --muted: #9bc9d4; --neon: linear-gradient(135deg, #00e5ff, #00ffdc 45%, #49ff91 75%, #b6ff4d); color-scheme: dark; }
+    * { box-sizing: border-box; min-width: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+    body { margin: 0; background: radial-gradient(900px 600px at 85% -5%, #00e5ff26, transparent 60%), radial-gradient(800px 600px at -10% 40%, #49ff9114, transparent 60%), var(--bg); color: var(--ink); font: 16px/1.6 'Plus Jakarta Sans', system-ui, sans-serif; overflow-x: clip; }
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: min(1200px, 100% - 32px); margin-inline: auto; }
+    h1, h2, h3 { line-height: 1.08; letter-spacing: -.035em; margin: 0; }
+    p { margin: 0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 14px; font-weight: 800; border: 1px solid #1d6b7f; background: #0a2635; transition: transform .15s, filter .15s; }
+    .btn:hover { transform: translateY(-1px); border-color: #00e5ff; }
+    .btn.main { background: var(--neon); color: #001318; border: 0; box-shadow: 0 0 0 1px #00ffdc55, 0 10px 30px #00e5ff40; }
+    .btn svg { width: 20px; height: 20px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <style>
+    header { position: sticky; top: 0; z-index: 10; background: #020b16d9; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid #0f3a4c; }
+    .bar { display: flex; align-items: center; gap: 18px; min-height: 66px; }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.25rem; }
+    .logo img { width: 36px; height: 36px; border-radius: 10px; }
+    .logo span { background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .bar nav { display: flex; gap: 22px; margin-left: auto; color: var(--muted); font-weight: 600; font-size: .95rem; }
+    .bar nav a:hover { color: #fff; }
+    .bar .btn { min-height: 40px; padding: 0 16px; }
+    @media (max-width: 760px) { .bar nav { display: none; } .bar .btn { margin-left: auto; } }
+  </style>
+  <header><div class="wrap bar"><a class="logo" href="#"><img src="app/icon-192.png" alt=""><b>Ostav<span>Desk</span></b></a><nav><a href="#funkcje">Funkcje</a><a href="#jak">Jak to działa</a><a href="#ekrany">Ekrany</a><a href="#pobierz">Pobierz</a><a href="#dostep">Dla firm</a></nav><a class="btn main" href="#logowanie">Zaloguj się</a></div></header>
+
+  <style>
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: center; padding: 64px 0 40px; }
+    .hero h1 { font-size: clamp(2.3rem, 5.2vw, 4rem); font-weight: 800; }
+    .hero h1 em { font-style: normal; background: var(--neon); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { color: var(--muted); font-size: 1.12rem; margin: 20px 0 28px; max-width: 34em; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .shot { position: relative; }
+    .shot img { height: auto; }
+    .shot .desk { width: 100%; border-radius: 18px; border: 1px solid #1d6b7f; box-shadow: 0 30px 80px #000c, 0 0 0 1px #00e5ff14; }
+    .shot .phone { position: absolute; right: -10px; bottom: -40px; width: 30%; border-radius: 22px; border: 3px solid #1d6b7f; box-shadow: 0 20px 50px #000d; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+    .tags span { padding: 6px 12px; border-radius: 30px; border: 1px solid #134356; background: #071b27; color: #9bc9d4; font-size: .82rem; font-weight: 600; }
+    @media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); padding-top: 36px; } .shot .phone { right: 6px; } }
+  </style>
+  <section class="wrap hero">
+    <div>
+      <h1>Zlecenia, ekipy i raporty <em>w jednym miejscu</em></h1>
+      <p>OstavDesk dla firm instalacyjnych i serwisowych: biuro planuje ekipy, ekipa w terenie wysyła raport ze zdjęciami i podpisem klienta, kierownik akceptuje — a system liczy SLA, koszty i marżę.</p>
+      <div class="cta"><a class="btn main" href="app/#demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 5 11 7-11 7V5Z"/></svg>Wypróbuj demo online</a><a class="btn" href="#pobierz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Aplikacja Android</a></div>
+      <div class="tags"><span>po polsku</span><span>działa na telefonie i komputerze</span><span>bez instalacji w przeglądarce</span></div>
+    </div>
+    <div class="shot"><img class="desk" src="img/dashboard.webp" alt="Panel kierownika OstavDesk" width="1200" height="750"><img class="phone" src="img/phone.webp" alt="Aplikacja ekipy na telefonie" width="390" height="844"></div>
+  </section>
+
+  <style>
+    section.block { padding: 70px 0; }
+    .block h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); font-weight: 800; }
+    .lead { color: var(--muted); font-size: 1.06rem; margin-top: 12px; max-width: 42em; }
+    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 34px; }
+    .card { padding: 22px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(180deg, #0a2635, #071b27); }
+    .card i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; margin-bottom: 14px; border: 1px solid currentColor; box-shadow: 0 0 16px -6px currentColor; }
+    .card i svg { width: 22px; height: 22px; }
+    .card h3 { font-size: 1.08rem; margin-bottom: 6px; letter-spacing: -.02em; }
+    .card p { color: var(--muted); font-size: .93rem; }
+    @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <style>
+    .doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
+    .door { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 26px; border-radius: 20px; border: 1px solid #1d6b7f; background: linear-gradient(160deg, #0b3142, #04182a); transition: transform .15s, border-color .15s; }
+    .door:hover { transform: translateY(-2px); border-color: #00ffdc; }
+    .door > svg { width: 34px; height: 34px; } .door b { display: block; font-size: 1.25rem; } .door small { color: var(--muted); font-size: .93rem; }
+    .door i { font-style: normal; font-size: 1.6rem; color: #00ffdc; }
+    @media (max-width: 760px) { .doors { grid-template-columns: minmax(0, 1fr); } .door { padding: 20px; gap: 14px; } }
+  </style>
+  <section class="wrap block" id="logowanie">
+    <h2>Zaloguj się</h2>
+    <p class="lead">Ten sam login działa na stronie i w aplikacji na telefonie.</p>
+    <div class="doors">
+      <a class="door" href="app/#login/admin"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd166" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.500 3.400 8.300 8 9 4.600-.7 8-4.500 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Administrator firmy</b><small>Tworzy zlecenia, przydziela ekipy i kontroluje prace</small></span><i aria-hidden="true">→</i></a>
+      <a class="door" href="app/#login/worker"><svg viewBox="0 0 24 24" fill="none" stroke="#49ff91" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.700 6.300a4 4 0 0 0-5.200 5.200L3 18v3h3l6.500-6.500a4 4 0 0 0 5.200-5.200L15 12l-3-3 2.700-2.700Z"/></svg><span><b>Wykonawca</b><small>Widzi swoje zlecenia i wysyła raporty z pracy</small></span><i aria-hidden="true">→</i></a>
+    </div>
+  </section>
+
+  <section class="wrap block" id="funkcje">
+    <h2>Wszystko, czego potrzebuje firma z ekipami</h2>
+    <p class="lead">Od przyjęcia zgłoszenia po rozliczenie — bez arkuszy, telefonów i zdjęć wysyłanych na komunikatorach.</p>
+    <div class="grid" id="features"></div>
+  </section>
+
+  <style>
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 34px; counter-reset: s; }
+    .step { position: relative; padding: 24px 22px 22px; border-radius: 18px; background: #071b27; border: 1px solid var(--line); }
+    .step b { display: block; font-size: 1.05rem; margin: 10px 0 6px; }
+    .step p { color: var(--muted); font-size: .93rem; }
+    .step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--neon); color: #001318; font-weight: 800; }
+    @media (max-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <section class="wrap block" id="jak">
+    <h2>Jak to działa</h2>
+    <div class="steps">
+      <div class="step"><b>Biuro przyjmuje zlecenie</b><p>Klient, obiekt, urządzenie, priorytet. Termin SLA liczy się sam w godzinach pracy.</p></div>
+      <div class="step"><b>Dyspozytor planuje ekipy</b><p>Przeciąganie na ekipę i dzień, plan godzinowy, konflikty i obłożenie widać od razu.</p></div>
+      <div class="step"><b>Ekipa pracuje w terenie</b><p>„W drodze” → „Na miejscu” → raport: zdjęcia, materiały, kilometry i podpis klienta.</p></div>
+      <div class="step"><b>Kierownik akceptuje</b><p>Protokół odbioru do PDF, rozliczenie z marżą, materiały schodzą ze stanu magazynu.</p></div>
+    </div>
+  </section>
+
+  <style>
+    .screens { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 46%); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 34px 0 12px; }
+    .screens figure { margin: 0; scroll-snap-align: start; }
+    .screens img { width: 100%; border-radius: 16px; border: 1px solid #1d6b7f; display: block; }
+    .screens figcaption { color: var(--muted); font-size: .9rem; margin-top: 10px; }
+    @media (max-width: 700px) { .screens { grid-auto-columns: 86%; } }
+  </style>
+  <section class="wrap block" id="ekrany">
+    <h2>Zobacz ekrany</h2>
+    <div class="screens">
+      <figure><img src="img/gantt.webp" alt="Dyspozytor — plan godzinowy ekip" loading="lazy"><figcaption>Dyspozytor: plan godzinowy, konflikty i obłożenie ekip</figcaption></figure>
+      <figure><img src="img/order.webp" alt="Zlecenie z licznikiem SLA i rozliczeniem" loading="lazy"><figcaption>Zlecenie: SLA, kosztorys i czas pracy</figcaption></figure>
+      <figure><img src="img/analytics.webp" alt="Analityka" loading="lazy"><figcaption>Analityka: SLA, przychód i wyniki ekip</figcaption></figure>
+    </div>
+  </section>
+
+  <style>
+    .dl { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: stretch; margin-top: 34px; }
+    .qrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .qrbox { display: grid; justify-items: center; gap: 10px; padding: 20px; border-radius: 18px; border: 1px solid var(--line); background: #071b27; text-align: center; }
+    .qr { width: 100%; max-width: 190px; aspect-ratio: 1; padding: 10px; border-radius: 14px; background: #f4fbff; display: grid; place-items: center; color: #0c1f2b; font-size: .8rem; }
+    .qr svg { width: 100%; height: 100%; }
+    .qrbox b { font-size: 1rem; } .qrbox small { color: var(--muted); }
+    .release { padding: 24px; border-radius: 18px; border: 1px solid #1d6b7f; background: linear-gradient(160deg, #0b3142, #04182a); }
+    .release .ver { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .release .ver b { font-size: 1.6rem; } .release .ver small { color: var(--muted); }
+    .release ul { margin: 14px 0 20px; padding-left: 20px; color: #cfe6ee; }
+    .release li { margin: 4px 0; }
+    .note { color: var(--muted); font-size: .86rem; margin-top: 14px; }
+    @media (max-width: 860px) { .dl { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 420px) { .qrs { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <section class="wrap block" id="pobierz">
+    <h2>Pobierz i wypróbuj</h2>
+    <p class="lead">Zeskanuj kod telefonem: pierwszy pobiera aplikację na Androida, drugi otwiera demo w przeglądarce. Aplikacja sama proponuje aktualizacje.</p>
+    <div class="dl">
+      <div class="qrs">
+        <a class="qrbox" id="qr-apk-link"><div class="qr" id="qr-apk">QR</div><b>Aplikacja Android</b><small>Plik APK · Android 8+</small></a>
+        <a class="qrbox" href="app/#demo"><div class="qr" id="qr-demo">QR</div><b>Demo online</b><small>Telefon lub komputer</small></a>
+      </div>
+      <div class="release"><div class="ver"><b id="ver">OstavDesk</b><small id="ver-date"></small></div><ul id="notes"><li>Wczytywanie listy zmian…</li></ul>
+        <div class="cta"><a class="btn main" id="apk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Pobierz APK</a><a class="btn" href="app/#demo">Otwórz demo</a></div>
+        <p class="note">Przy pierwszej instalacji Android zapyta o zgodę na instalację z tego źródła. Dane w wersji demonstracyjnej są przykładowe i zapisują się tylko na tym urządzeniu.</p></div>
+    </div>
+  </section>
+
+  <style>
+    .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 34px; align-items: start; }
+    .ask ol { margin: 22px 0 0; padding-left: 22px; color: #cfe6ee; } .ask li { margin: 8px 0; }
+    .ask form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 24px; border-radius: 20px; border: 1px solid #1d6b7f; background: linear-gradient(160deg, #0b3142, #04182a); }
+    .ask label { display: grid; gap: 6px; font-weight: 650; font-size: .92rem; } .ask .full { grid-column: 1 / -1; }
+    .ask input, .ask textarea { width: 100%; min-height: 46px; padding: 10px 13px; border-radius: 12px; border: 1px solid #145a70; background: #04131d; color: var(--ink); font: inherit; } .ask textarea { min-height: 92px; resize: vertical; }
+    .ask input:focus-visible, .ask textarea:focus-visible, .btn:focus-visible, .door:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
+    .ask button { font: inherit; font-weight: 800; cursor: pointer; }
+    .ask .note { margin: 0; overflow-wrap: anywhere; }
+    @media (max-width: 860px) { .ask { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 480px) { .ask form { grid-template-columns: minmax(0, 1fr); padding: 18px; } }
+  </style>
+  <section class="wrap block" id="dostep">
+    <div class="ask">
+      <div><h2>Dostęp dla Twojej firmy</h2><p class="lead">Napisz do nas, a przygotujemy konto firmy.</p><ol><li>Wypełnij formularz. Otworzy się gotowa wiadomość e-mail, wystarczy ją wysłać.</li><li>Utworzymy firmę i odeślemy link dla administratora.</li><li>Administrator ustawi własne hasło i zaprosi pracowników.</li></ol></div>
+      <form id="ask-form">
+        <label class="full">Nazwa firmy<input name="company" required maxlength="120" autocomplete="organization"></label>
+        <label>Imię i nazwisko<input name="person" required maxlength="120" autocomplete="name"></label>
+        <label>Telefon<input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>
+        <label>NIP<input name="tax" maxlength="30" inputmode="numeric"></label>
+        <label>Liczba pracowników<input name="people" type="number" min="1" max="100000" inputmode="numeric"></label>
+        <label class="full">Wiadomość<textarea name="text" maxlength="1500"></textarea></label>
+        <button class="btn main full" type="submit">Przygotuj e-mail</button>
+        <p class="note full" id="ask-note" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <style>
+    footer { border-top: 1px solid #0f3a4c; padding: 28px 0 40px; color: #6f98a4; font-size: .88rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+  </style>
+  <footer><div class="wrap"><span>© <span id="year"></span> Ostavcorp · OstavDesk</span><span><a href="#logowanie">Zaloguj się</a> · <a href="app/#demo">Demo</a> · <a href="#dostep">Dla firm</a> · <a href="#pobierz">Pobierz</a> · <a href="https://github.com/Ostavcorp/ostavdesk/releases">Wydania</a></span></div></footer>
+
+  <script>
+  {
+    const APK = 'https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk';
+    const DEMO = new URL('app/#demo', location.href).href;
+    const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const features = [
+      ['#00e5ff', '<path d="M3 4h18v16H3zM3 9h18M9 9v11m6-11v11"/>', 'Dyspozytor ekip', 'Plan tygodnia i plan godzinowy, przeciąganie zleceń, wykrywanie konfliktów i obłożenie każdej ekipy.'],
+      ['#49ff91', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'SLA w godzinach pracy', 'Czas reakcji i realizacji liczony bez weekendów i świąt. Zagrożone zlecenia od razu na pulpicie.'],
+      ['#ffd166', '<path d="M4 5h16v14H4z"/><path d="m4 15 5-5 4 4 3-3 4 4"/>', 'Raport ze zdjęciami', 'Zdjęcia przed i po, etapy prac, materiały, kilometry i podpis klienta palcem na ekranie.'],
+      ['#b6ff4d', '<path d="M7 3h10v18H7z"/><path d="M10 7h4M10 11h4M10 15h2"/>', 'Protokół odbioru', 'Gotowy dokument do druku lub PDF po akceptacji kierownika.'],
+      ['#ff9f43', '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/>', 'Koszty i marża', 'Robocizna, dojazd i materiały: koszt, sprzedaż netto, VAT i marża dla każdego zlecenia.'],
+      ['#c18bff', '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"/>', 'Urządzenia z kodami QR', 'Rejestr urządzeń, historia serwisu i automatyczne planowanie przeglądów. Skanuj kod na obudowie.'],
+      ['#00ffdc', '<path d="m21 8-9-5-9 5v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8"/>', 'Magazyn i auta ekip', 'Stany w magazynie i w samochodach, przesunięcia i alarm przy stanie minimalnym.'],
+      ['#70ddff', '<path d="M4 20V10m6 10V4m6 16v-7m6 7H2"/>', 'Analityka', 'Dotrzymanie SLA, naprawa za pierwszym razem, przychód tygodniowy i wyniki ekip.'],
+    ];
+    document.querySelector('#features').innerHTML = features.map(([c, d, t, p]) => `<div class="card"><i style="color:${c}">${ic(d)}</i><h3>${t}</h3><p>${p}</p></div>`).join('');
+    document.querySelector('#year').textContent = new Date().getFullYear();
+    for (const el of [document.querySelector('#qr-apk-link'), document.querySelector('#apk-btn')]) el.href = APK;
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    s.onload = () => {
+      for (const [id, text] of [['#qr-apk', APK], ['#qr-demo', DEMO]]) {
+        const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+        document.querySelector(id).innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      }
+    };
+    s.onerror = () => { document.querySelector('#qr-apk').textContent = 'Kod QR niedostępny offline'; document.querySelector('#qr-demo').textContent = DEMO; };
+    document.body.append(s);
+    // Access requests: the address is set in the managers' panel and read from the server.
+    let contact = '';
+    const note = document.querySelector('#ask-note'), form = document.querySelector('#ask-form');
+    const ready = fetch((window.OSTAV_API_URL ?? 'https://jfbnlorupiexserzcevk.supabase.co/rest/v1/rpc/') + 'desk_contact', { method: 'POST', headers: { apikey: 'sb_publishable_7Ca348yk_-AJab_XOYxrOg_B5baA8ol', 'Content-Type': 'application/json' }, body: '{}' })
+      .then((r) => r.ok ? r.json() : null).then((v) => { contact = v || ''; }).catch(() => {}).then(() => { if (contact) note.textContent = `Wiadomość trafi na adres ${contact}`; else { note.textContent = 'Zgłoszenia uruchomimy wkrótce.'; form.querySelector('button').disabled = true; form.querySelector('button').style.opacity = .5; } });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await ready;
+      if (!contact) return;
+      const d = Object.fromEntries(new FormData(form));
+      const body = [`Firma: ${d.company}`, `NIP: ${d.tax || '-'}`, `Osoba kontaktowa: ${d.person}`, `Telefon: ${d.phone || '-'}`, `Liczba pracowników: ${d.people || '-'}`, '', d.text].join('\n');
+      location.href = `mailto:${contact}?subject=${encodeURIComponent(`Prośba o dostęp: ${d.company}`)}&body=${encodeURIComponent(body)}`;
+      note.textContent = `Wyślij wiadomość w programie pocztowym. Jeśli się nie otworzył, napisz na ${contact}`;
+    });
+    fetch('version.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : Promise.reject()).then((v) => {
+      document.querySelector('#ver').textContent = `OstavDesk ${v.version}`;
+      document.querySelector('#ver-date').textContent = `wydanie ${v.build} · ${new Date(v.date).toLocaleDateString('pl-PL')}`;
+      const ul = document.querySelector('#notes');
+      ul.replaceChildren(...(v.notes ?? []).map((n) => { const li = document.createElement('li'); li.textContent = n; return li; }));
+    }).catch(() => { document.querySelector('#notes').innerHTML = '<li>Najnowsza wersja demonstracyjna.</li>'; });
+  }
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "product": "OstavDesk",
+  "version": "2.7.1",
+  "build": 20,
+  "apk": "OstavDesk.apk",
+  "download": "https://github.com/Ostavcorp/ostavdesk/releases/latest/download/OstavDesk.apk",
+  "date": "2026-12-23T17:02:12.140011+00:00",
+  "notes": [
+    "Raporty: filtr dat od–do i wykonawcy, szukanie po imieniu, nazwisku i adresie.",
+    "Szukanie działa także bez polskich znaków, np. „swidnicka”.",
+    "Klienci w wierszach i sortowanie na wszystkich listach."
+  ]
+}
