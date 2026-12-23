@@ -1,7 +1,7 @@
 {
   "notes": [
-    "Nowy raport na telefonie: na całym ekranie, z dużymi polami etapów.",
-    "Podpis klienta: przycisk „Klient podpisuje” i podpis na całym ekranie.",
-    "Pracownik może poprawić raport, dopóki nie został zaakceptowany."
+    "Klienci w wierszach: nazwa, adres, telefon i ostatnie zlecenie, z wyszukiwarką.",
+    "Sortowanie na wszystkich listach: po nazwie, nazwisku, adresie, dacie i nie tylko.",
+    "Na komputerze można sortować kliknięciem w nagłówek kolumny."
   ]
 }

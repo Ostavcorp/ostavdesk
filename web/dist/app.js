@@ -88,7 +88,7 @@
   let selection = today();
   let month = selection.slice(0, 7);
   let filters = {};
-  let reportsTab = '', reportsQuery = '';
+  let reportsTab = '', reportsQuery = '', clientsQuery = '';
   let mineTab = 'todo', mineLimit = 20;
   let boardStart = monday(today());
   let boardMode = 'week';
@@ -183,12 +183,82 @@
   const panel = (title, body, extra = '', subtitle = '') => `<section class="panel"><div class="panel-head"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div>${extra}</div>${body}</section>`;
   const newOrder = () => button('Nowe zlecenie', 'new-order', 'plus', 'primary');
 
-  function orderTable(list, compact = false, page = 'order') {
+  // ---------- Sorting: one definition per list, used by the „Sortuj” control and by table headers ----------
+  const collator = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
+  const surname = (name) => String(name ?? '').replace(/[\s,]+(sp\.?\s*z\s*o\.?\s*o\.?|s\.?\s?a\.?|sp\.?\s?[jkp]\.?|s\.?\s?c\.?)$/i, '').trim().split(/\s+/).pop();
+  // Town first, then street. Older addresses have no separate town field.
+  const place = (site) => {
+    if (!site) return '';
+    const address = String(site.address ?? '').trim();
+    const town = site.city || address.match(/\d{2}-\d{3}\s+(.+)$/)?.[1] || (address.includes(',') ? address.split(',').pop() : address.match(/\d+\s?[a-z]?\s+(\D+)$/i)?.[1]) || address;
+    return `${town.trim()} ${address}`;
+  };
+  const orderClient = (o) => clientFor(state, o)?.name;
+  const orderSorts = {
+    number: ['Numer', (o) => o.number, 'num'], date: ['Termin', (o) => `${o.date} ${o.start}`, 'date'],
+    client: ['Klient', orderClient, 'text'], surname: ['Nazwisko klienta', (o) => surname(orderClient(o)), 'text'],
+    address: ['Adres', (o) => place(siteFor(state, o)), 'text'], title: ['Nazwa zlecenia', (o) => o.title, 'text'],
+  };
+  const officeSorts = {
+    ...orderSorts, assignee: ['Wykonawca', (o) => assigneeFor(state, o.assignment)?.name, 'text'],
+    priority: ['Priorytet', (o) => Object.keys(priorities).indexOf(o.priority), 'prio'],
+  };
+  const statusSort = { status: ['Status', (o) => Object.keys(statuses).indexOf(o.status), 'rank'] };
+  const total = (id) => ['main', ...state.teams.map((t) => t.id)].reduce((sum, p) => sum + (state.stock[p]?.[id] ?? 0), 0);
+  const eqClient = (e) => state.clients.find((c) => c.id === e.clientId);
+  const sorts = {
+    orders: { ...officeSorts, ...statusSort }, reports: { sent: ['Data wysłania', (o) => o.report?.submittedAt, 'date'], ...officeSorts },
+    history: { ...officeSorts, ...statusSort }, mine: orderSorts, mineDone: orderSorts,
+    clients: {
+      name: ['Nazwa / imię', (c) => c.name, 'text'], surname: ['Nazwisko', (c) => surname(c.name), 'text'], address: ['Adres', (c) => place(c.sites[0]), 'text'],
+      date: ['Ostatnie zlecenie', (c) => lastOrder(c.id), 'date'], orders: ['Liczba zleceń', (c) => state.orders.filter((o) => o.clientId === c.id).length, 'num'],
+    },
+    equipment: {
+      next: ['Następny przegląd', (e) => nextService(e), 'date'], last: ['Ostatni serwis', (e) => e.lastService, 'date'], name: ['Nazwa', (e) => e.name, 'text'],
+      client: ['Klient', (e) => eqClient(e)?.name, 'text'], address: ['Adres', (e) => place(eqClient(e)?.sites.find((x) => x.id === e.siteId)), 'text'],
+    },
+    people: {
+      name: ['Imię', (p) => p.name, 'text'], surname: ['Nazwisko', (p) => surname(p.name), 'text'],
+      team: ['Ekipa', (p) => state.teams.find((t) => t.id === p.teamId)?.name, 'text'], title: ['Stanowisko', (p) => p.title, 'text'],
+    },
+    stock: { name: ['Nazwa', (i) => i.name, 'text'], total: ['Ilość razem', (i) => total(i.id), 'num'], price: ['Cena sprzedaży', (i) => i.price, 'num'] },
+  };
+  const sortDefaults = { orders: ['number', -1], reports: ['sent', -1], history: ['date', -1], mine: ['date', 1], mineDone: ['date', -1], clients: ['name', 1], equipment: ['next', 1], people: ['name', 1], stock: ['name', 1] };
+  const sortWords = { text: ['A → Z', 'Z → A'], date: ['Od najstarszych', 'Od najnowszych'], num: ['Rosnąco', 'Malejąco'], rank: ['Od nowych', 'Od wykonanych'], prio: ['Najpilniejsze', 'Najmniej pilne'] };
+  let sortChoice = {};
+  try { sortChoice = JSON.parse(localStorage.getItem('ostav-sort')) || {}; } catch { /* optional */ }
+  const sortOf = (list) => { const [key, dir] = Array.isArray(sortChoice[list]) ? sortChoice[list] : []; return sorts[list][key] ? [key, dir === -1 ? -1 : 1] : sortDefaults[list]; };
+  function setSort(list, key, dir) {
+    sortChoice[list] = [key, dir];
+    try { localStorage.setItem('ostav-sort', JSON.stringify(sortChoice)); } catch { /* optional */ }
+    const top = scrollY;
+    render();
+    scrollTo(0, top);
+  }
+  const firstDir = (list, key) => ['date', 'num'].includes(sorts[list][key][2]) ? (sortDefaults[list][0] === key ? sortDefaults[list][1] : -1) : 1;
+  function sorted(items, list) {
+    const [key, dir] = sortOf(list), value = sorts[list][key][1];
+    const none = (v) => v === undefined || v === null || v === '';
+    return items.map((item) => [value(item), item]).sort(([a], [b]) => none(a) || none(b) ? none(a) - none(b) : dir * (typeof a === 'number' ? a - b : collator.compare(a, b))).map(([, item]) => item);
+  }
+  function sortBar(list) {
+    const [key, dir] = sortOf(list), [down, up] = sortWords[sorts[list][key][2]];
+    return `<div class="sort-bar"><span>Sortuj</span><span class="select"><select data-sort="${list}" aria-label="Sortuj według">${Object.entries(sorts[list]).map(([k, [title]]) => option(k, title, key)).join('')}</select>${icon('down', 16)}</span><button type="button" class="btn sort-dir ${dir === 1 ? 'up' : ''}" data-act="sort-dir" data-list="${list}" aria-label="Zmień kolejność: ${dir === 1 ? down : up}">${icon('down', 16)}<span>${dir === 1 ? down : up}</span></button></div>`;
+  }
+  function th(list, key, title, attrs = '') {
+    if (!list || !sorts[list][key]) return `<th ${attrs}>${title}</th>`;
+    const [active, dir] = sortOf(list), on = active === key;
+    return `<th ${attrs} aria-sort="${on ? dir === 1 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="th-sort ${on ? 'on' : ''} ${on && dir === 1 ? 'up' : ''}" data-act="sort" data-list="${list}" data-key="${key}">${title}${icon('down', 14)}</button></th>`;
+  }
+  const lastOrder = (clientId) => state.orders.reduce((last, o) => o.clientId === clientId && o.date > last ? o.date : last, '');
+  const numDate = (d) => format(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  function orderTable(list, compact = false, page = 'order', sort = '') {
     if (!list.length) return empty('Brak zleceń do wyświetlenia.');
-    return `<table class="order-table ${compact ? 'compact' : ''}"><thead><tr><th>Zlecenie</th><th>${compact ? 'Termin' : 'Klient / obiekt'}</th>${compact ? '' : '<th>Termin</th>'}<th>Wykonawca</th><th>Priorytet / SLA</th><th>Status</th></tr></thead><tbody>${list.map((o) => {
+    return `<table class="order-table ${compact ? 'compact' : ''}"><thead><tr>${th(sort, 'number', 'Zlecenie')}${compact ? '<th>Termin</th>' : th(sort, 'client', 'Klient / obiekt') + th(sort, 'date', 'Termin')}${th(sort, 'assignee', 'Wykonawca')}${th(sort, 'priority', 'Priorytet / SLA')}${th(sort, 'status', 'Status')}</tr></thead><tbody>${list.map((o) => {
       const owner = assigneeFor(state, o.assignment);
       return `<tr data-href="${routeLink(page, o.id)}"><td><a class="order-title" href="${routeLink(page, o.id)}">${esc(o.title)}</a><div class="order-meta"><span>${code(o)}</span>${typeTag(o.type)}</div></td>
-        ${compact ? '' : `<td data-label="Klient"><b>${esc(clientFor(state, o)?.name)}</b><small>${esc(siteFor(state, o)?.name)}</small></td>`}
+        ${compact ? '' : `<td data-label="Klient"><b>${esc(clientFor(state, o)?.name)}</b><small>${esc(sort ? siteFor(state, o)?.address : siteFor(state, o)?.name)}</small></td>`}
         <td data-label="Termin"><b>${o.date === today() ? 'Dzisiaj' : shortDate(o.date)}</b><small>${esc(o.start)}</small></td>
         <td class="assignee-cell" data-label="Wykonawca">${owner ? `<span class="assignee">${avatar(owner.name, owner.color ?? 'purple')}<span>${esc(owner.name)}</span></span>` : canManage() && ['new', 'assigned', 'moved'].includes(o.status) ? button('Wybierz', 'assign', 'team', 'pick', `data-key="${esc(o.id)}" aria-label="Wybierz wykonawcę: ${esc(o.title)}"`) : '<span class="muted">Bez przydziału</span>'}</td>
         <td data-label="SLA"><span class="prio-sla">${prioTag(o.priority)}${slaChip(o)}</span></td><td class="status-cell">${badge(o.status)}</td></tr>`;
@@ -254,17 +324,17 @@
     const found = state.orders.filter((o) => (!q || orderWords(o).includes(q)) && (!filters.type || filters.type === o.type)
         && (!filters.date || filters.date === o.date) && (!filters.priority || filters.priority === o.priority)
         && (!assignee || assignee === o.assignment || (assignee.startsWith('person:') && assignedTo(state, o, assignee.slice(7)))));
-    const list = found.filter((o) => isOpen(o) && (!filters.status || filters.status === o.status));
+    const list = sorted(found.filter((o) => isOpen(o) && (!filters.status || filters.status === o.status)), 'orders');
     const done = q ? found.filter((o) => !isOpen(o)).length : 0;
     const shown = list.slice(0, 80);
-    return `<div class="results-count">W toku: ${list.length}${list.length > shown.length ? ` · pokazano ${shown.length} najnowszych, zawęź filtry` : ''}</div>${list.length ? orderTable(shown) : empty('Brak zleceń w toku.', 'check')}${done ? `<div class="more-found">${button(`Wykonane w Raportach: ${done}`, 'find-reports', 'reports')}</div>` : ''}`;
+    return `<div class="results-count">W toku: ${list.length}${list.length > shown.length ? ` · pokazano pierwsze ${shown.length}, zawęź filtry` : ''}</div>${list.length ? orderTable(shown, false, 'order', 'orders') : empty('Brak zleceń w toku.', 'check')}${done ? `<div class="more-found">${button(`Wykonane w Raportach: ${done}`, 'find-reports', 'reports')}</div>` : ''}`;
   }
   function orders() {
     return `${heading('Zlecenia', 'Do zrobienia i w trakcie. Wykonane znajdziesz w Raportach.', newOrder())}<section class="panel">
       <form class="filters" id="filters" role="search"><label class="search-field">${icon('search', 19)}<input name="q" type="search" placeholder="Szukaj zleceń, klientów lub adresów" aria-label="Szukaj zleceń" value="${esc(filters.q)}"></label>
       ${select('type', 'Typ zlecenia', option('', 'Wszystkie typy') + opts(types, filters.type))}${select('status', 'Status zlecenia', option('', 'Wszystkie w toku') + opts(openStatuses, filters.status))}${select('priority', 'Priorytet', option('', 'Każdy priorytet') + opts(priorities, filters.priority))}
       ${select('assignee', 'Wykonawca', assignOptions(filters.assignee).replace('Bez przydziału', 'Wszyscy wykonawcy'))}
-      <input type="date" name="date" aria-label="Data zlecenia" value="${esc(filters.date)}">${button('Wyczyść', 'clear-filters')}</form><div id="order-results" aria-live="polite">${orderResults()}</div></section>`;
+      <input type="date" name="date" aria-label="Data zlecenia" value="${esc(filters.date)}">${button('Wyczyść', 'clear-filters')}</form>${sortBar('orders')}<div id="order-results" aria-live="polite">${orderResults()}</div></section>`;
   }
 
   function orderCards(list) {
@@ -280,13 +350,13 @@
       review: ['Wysłane', (o) => o.status === 'review'],
       closed: ['Zakończone', (o) => o.status === 'closed'],
     };
-    const all = viewOrders(), list = all.filter(groups[mineTab][1]).sort(mineTab === 'todo' ? byTime : (a, b) => byTime(b, a));
+    const all = viewOrders(), sortKey = mineTab === 'todo' ? 'mine' : 'mineDone', list = sorted(all.filter(groups[mineTab][1]), sortKey);
     const first = (o) => ({ returned: 0, active: 1 }[o.status] ?? 2);
-    if (mineTab === 'todo') list.sort((a, b) => first(a) - first(b));
+    if (mineTab === 'todo' && sortOf('mine')[0] === 'date') list.sort((a, b) => first(a) - first(b));
     const none = { todo: 'Wszystko zrobione. Nowe zlecenia pojawią się tutaj.', review: 'Żaden raport nie czeka na sprawdzenie.', closed: 'Nie masz jeszcze zakończonych zleceń.' }[mineTab];
     return `${heading('Moje zlecenia', '', cloud() ? '' : `<label class="person-picker"><span>Pracownik demo</span>${select('employee', 'Pracownik demonstracyjny', state.people.map((p) => option(p.id, p.name, employee)).join(''))}</label>`)}
       <div class="big-tabs" role="group" aria-label="Pokaż zlecenia">${Object.entries(groups).map(([key, [title, match]]) => `<button type="button" data-act="mine-tab" data-key="${key}" class="${key === mineTab ? 'selected' : ''}" aria-pressed="${key === mineTab}"><b>${all.filter(match).length}</b><span>${title}</span></button>`).join('')}</div>
-      ${list.length ? orderCards(list.slice(0, mineLimit)) : empty(none, 'check')}${list.length > mineLimit ? `<div class="more">${button('Pokaż więcej', 'mine-more', 'down')}</div>` : ''}`;
+      ${list.length > 1 ? sortBar(sortKey) : ''}${list.length ? orderCards(list.slice(0, mineLimit)) : empty(none, 'check')}${list.length > mineLimit ? `<div class="more">${button('Pokaż więcej', 'mine-more', 'down')}</div>` : ''}`;
   }
 
   const reportTabs = { review: 'Do weryfikacji', returned: 'Do poprawy', closed: 'Zaakceptowane', draft: 'Szkice' };
@@ -294,15 +364,15 @@
   const currentTab = () => reportsTab || (viewOrders().some((o) => inTab(o, 'review')) ? 'review' : 'closed');
   function reportResults() {
     const tab = currentTab(), q = reportsQuery.trim().toLocaleLowerCase('pl');
-    const list = viewOrders().filter((o) => inTab(o, tab) && (!q || orderWords(o).includes(q))).sort((a, b) => String(b.report.submittedAt ?? '').localeCompare(String(a.report.submittedAt ?? '')));
+    const list = sorted(viewOrders().filter((o) => inTab(o, tab) && (!q || orderWords(o).includes(q))), 'reports');
     const shown = list.slice(0, 80);
-    return `${list.length > shown.length ? `<div class="results-count">Raporty: ${list.length} · pokazano ${shown.length} najnowszych, użyj wyszukiwania</div>` : ''}${list.length ? orderTable(shown, false, 'report') : empty(q ? 'Nic nie znaleziono w tej kategorii.' : 'Brak raportów w tej kategorii.', 'reports')}`;
+    return `${list.length > shown.length ? `<div class="results-count">Raporty: ${list.length} · pokazano pierwsze ${shown.length}, użyj wyszukiwania</div>` : ''}${list.length ? orderTable(shown, false, 'report', 'reports') : empty(q ? 'Nic nie znaleziono w tej kategorii.' : 'Brak raportów w tej kategorii.', 'reports')}`;
   }
   function reports() {
     const all = viewOrders(), tab = currentTab();
     return `${heading('Raporty', 'Wykonane prace: do sprawdzenia, do poprawy i zaakceptowane.')}<section class="panel">
       <div class="tabs" role="group" aria-label="Stan raportu">${Object.entries(reportTabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === tab ? 'selected' : ''}" type="button" aria-pressed="${key === tab}">${title} <small>${all.filter((o) => inTab(o, key)).length}</small></button>`).join('')}</div>
-      <div class="report-search"><label class="search-field">${icon('search', 19)}<input id="report-q" type="search" placeholder="Szukaj raportów, klientów lub adresów" aria-label="Szukaj raportów" value="${esc(reportsQuery)}"></label></div><div id="report-results" aria-live="polite">${reportResults()}</div></section>`;
+      <div class="report-search"><label class="search-field">${icon('search', 19)}<input id="report-q" type="search" placeholder="Szukaj raportów, klientów lub adresów" aria-label="Szukaj raportów" value="${esc(reportsQuery)}"></label></div>${sortBar('reports')}<div id="report-results" aria-live="polite">${reportResults()}</div></section>`;
   }
 
   function calendar() {
@@ -320,8 +390,15 @@
       ${panel(longDate(selection), inDay.length ? `<div class="notices">${inDay.map((o) => `<a class="notice" href="${routeLink('order', o.id)}"><span class="tile blue">${icon('clock', 17)}</span><span><b>${esc(o.start)} · ${esc(o.title)}</b><small>${types[o.type]} · ${esc(assigneeFor(state, o.assignment)?.name ?? 'Bez przydziału')}</small></span>${icon('chevron', 15)}</a>`).join('')}</div>` : empty('Brak zleceń w tym dniu.', 'calendar'))}</div>`;
   }
 
+  function clientResults() {
+    const q = plain(clientsQuery.trim()), count = {}, last = {};
+    state.orders.forEach((o) => { count[o.clientId] = (count[o.clientId] ?? 0) + 1; if (!(last[o.clientId] > o.date)) last[o.clientId] = o.date; });
+    const list = sorted(state.clients.filter((c) => !q || plain([c.name, c.phone, c.email, ...c.sites.map((x) => x.address)].join(' ')).includes(q)), 'clients');
+    if (!list.length) return empty(q ? 'Nic nie znaleziono.' : 'Brak klientów. Dodaj pierwszego klienta.', 'clients');
+    return `<table class="order-table clients-table"><thead><tr>${th('clients', 'name', 'Klient')}${th('clients', 'address', 'Adres')}<th>Telefon</th><th>Obiekty</th>${th('clients', 'orders', 'Zlecenia')}${th('clients', 'date', 'Ostatnie zlecenie')}</tr></thead><tbody>${list.map((c) => `<tr data-href="${routeLink('client', c.id)}"><td><a class="order-title" href="${routeLink('client', c.id)}">${esc(c.name)}</a></td><td>${esc(c.sites[0]?.address)}</td><td>${c.phone ? `<a class="text-link" href="${tel(c.phone)}">${esc(c.phone)}</a>` : '<span class="muted">—</span>'}</td><td data-label="Obiekty">${c.sites.length}</td><td data-label="Zlecenia">${count[c.id] ?? 0}</td><td data-label="Ostatnie">${last[c.id] ? numDate(last[c.id]) : '—'}</td></tr>`).join('')}</tbody></table>`;
+  }
   function clients() {
-    return `${heading('Klienci', 'Kontakty, obiekty i historia zleceń.', button('Nowy klient', 'new-client', 'plus', 'primary'))}<div class="card-grid">${state.clients.map((c) => `<article class="panel entity"><span class="tile blue">${icon('clients', 22)}</span><h2>${actionLink(esc(c.name), 'client', c.id)}</h2><p>${esc(c.sites[0]?.address)}</p><div class="entity-foot"><span>Obiekty: ${c.sites.length}</span><span>Zlecenia: ${state.orders.filter((o) => o.clientId === c.id).length}</span></div></article>`).join('')}</div>`;
+    return `${heading('Klienci', 'Kontakty, obiekty i historia zleceń.', button('Nowy klient', 'new-client', 'plus', 'primary'))}<section class="panel"><div class="report-search"><label class="search-field">${icon('search', 19)}<input id="client-q" type="search" placeholder="Szukaj po nazwie, adresie lub telefonie" aria-label="Szukaj klientów" value="${esc(clientsQuery)}"></label></div>${sortBar('clients')}<div id="client-results" aria-live="polite">${clientResults()}</div></section>`;
   }
 
   function clientDetails(id) {
@@ -334,12 +411,12 @@
     const eqs = state.equipment.filter((e) => e.clientId === id);
     const contractPanel = panel('Umowa serwisowa', k ? `<div class="panel-body contract"><b>${esc(k.number)}</b><span>${longDate(k.from)} – ${longDate(k.until)}${k.until < today() ? ' <span class="sla late">wygasła</span>' : ''}</span><div class="contract-grid"><span><small>Poziom SLA</small><b>${k.level === 'premium' ? 'Premium' : 'Standard'}</b></span><span><small>Stawka</small><b>${zl(k.hourRate)}/h</b></span><span><small>Rabat</small><b>${nf(k.discount)}%</b></span></div></div>` : `<div class="panel-body"><p class="muted">Brak umowy — obowiązują domyślne stawki i czasy SLA.</p></div>`, canManage() ? button(k ? 'Edytuj' : 'Dodaj umowę', 'edit-contract', k ? 'edit' : 'plus', '', `data-key="${esc(id)}"`) : '');
     const eqPanel = panel('Urządzenia', eqs.length ? `<div class="notices">${eqs.map((e) => { const [lvl, txt] = eqStatus(e); return `<button type="button" class="notice" data-act="show-equipment" data-key="${esc(e.id)}"><span class="tile blue">${icon('equipment', 17)}</span><span><b>${esc(e.name)}</b><small>${esc(e.model)} · <span class="sla ${lvl}">${txt}</span></small></span>${icon('chevron', 15)}</button>`; }).join('')}</div>` : empty('Brak urządzeń.', 'equipment'), canManage() ? button('Dodaj', 'new-equipment', 'plus') : '');
-    return `<div class="back">${actionLink('Wszyscy klienci', 'clients')}</div>${heading(esc(client.name), '', button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(id)}"`))}${canMoney() ? `<div class="mini-stats"><span><b>${list.length}</b>zleceń</span><span><b>${list.filter((o) => o.status !== 'closed').length}</b>otwartych</span><span><b>${zl0(revenue)}</b>przychód ${year}</span><span><b>${eqs.length}</b>urządzeń</span></div>` : ''}<div class="details-grid"><div class="stack">${panel('Historia zleceń', orderTable(list.slice(0, 40)))}</div><div class="stack">${contractPanel}${eqPanel}${panel('Dane kontaktowe', `<div class="panel-body contact-links">${contacts(client.phone, client.email)}</div>`, canManage() ? button('Edytuj', 'edit-client', 'edit', '', `data-key="${esc(id)}"`) : '')}${panel('Obiekty', `<div class="panel-body sites">${client.sites.map((s) => `<details><summary>${esc(s.name)}</summary><a target="_blank" rel="noopener" href="${map(s.address)}">${esc(s.address)}</a>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-site" data-key="${esc(id)}" data-site="${esc(s.id)}">Popraw adres</button>` : ''}<small>Zakończone zlecenia</small>${list.filter((o) => o.siteId === s.id && o.status === 'closed').map((o) => actionLink(`${code(o)} · ${esc(o.title)}`, 'order', o.id)).join('') || '<span class="muted">Brak zakończonych zleceń.</span>'}</details>`).join('')}</div>`, button('Dodaj obiekt', 'new-site', 'plus', '', `data-key="${esc(id)}"`))}</div></div>`;
+    return `<div class="back">${actionLink('Wszyscy klienci', 'clients')}</div>${heading(esc(client.name), '', button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(id)}"`))}${canMoney() ? `<div class="mini-stats"><span><b>${list.length}</b>zleceń</span><span><b>${list.filter((o) => o.status !== 'closed').length}</b>otwartych</span><span><b>${zl0(revenue)}</b>przychód ${year}</span><span><b>${eqs.length}</b>urządzeń</span></div>` : ''}<div class="details-grid"><div class="stack">${panel('Historia zleceń', `${list.length > 1 ? sortBar('history') : ''}${orderTable(sorted(list, 'history').slice(0, 40), false, 'order', 'history')}`)}</div><div class="stack">${contractPanel}${eqPanel}${panel('Dane kontaktowe', `<div class="panel-body contact-links">${contacts(client.phone, client.email)}</div>`, canManage() ? button('Edytuj', 'edit-client', 'edit', '', `data-key="${esc(id)}"`) : '')}${panel('Obiekty', `<div class="panel-body sites">${client.sites.map((s) => `<details><summary>${esc(s.name)}</summary><a target="_blank" rel="noopener" href="${map(s.address)}">${esc(s.address)}</a>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-site" data-key="${esc(id)}" data-site="${esc(s.id)}">Popraw adres</button>` : ''}<small>Zakończone zlecenia</small>${list.filter((o) => o.siteId === s.id && o.status === 'closed').map((o) => actionLink(`${code(o)} · ${esc(o.title)}`, 'order', o.id)).join('') || '<span class="muted">Brak zakończonych zleceń.</span>'}</details>`).join('')}</div>`, button('Dodaj obiekt', 'new-site', 'plus', '', `data-key="${esc(id)}"`))}</div></div>`;
   }
 
   function team() {
     const crews = state.teams.map((t) => `<article class="panel entity"><span class="tile ${t.color}">${icon('team', 22)}</span><h2>${actionLink(esc(t.name), 'crew', t.id)}</h2><p>${esc(t.specialty)}</p>${(() => { const w = monday(today()); const u = C.utilization(state.orders.filter((o) => o.assignment === `team:${t.id}`), w, shift(w, 4), state.settings); return `<div class="util"><span class="meter ${u.pct > 100 ? 'over' : u.pct >= 80 ? 'high' : ''}"><i style="width:${Math.min(100, u.pct)}%"></i></span><small>Obłożenie tygodnia: ${nf(u.pct, 0)}% (${nf(u.planned, 1)} z ${u.capacity} h)</small></div>`; })()}<div class="entity-foot"><span>Pracownicy: ${state.people.filter((p) => p.teamId === t.id).length}</span><span>Otwarte: ${state.orders.filter((o) => o.assignment === `team:${t.id}` && o.status !== 'closed').length}</span></div></article>`).join('');
-    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.', canManage() ? `${button('Dodaj ekipę', 'new-team', 'plus')}${button('Dodaj pracownika', 'new-person', 'plus', 'primary')}` : '')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews || `<p class="muted">Brak ekip. Dodaj pierwszą ekipę, aby planować zlecenia.</p>`}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2><div class="card-grid">${state.people.map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId)?.name ?? '')}` : ''}</p>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-person" data-key="${esc(p.id)}">Edytuj</button>` : ''}${p.phone ? `<a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a>` : ''}</article>`).join('')}</div>`;
+    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.', canManage() ? `${button('Dodaj ekipę', 'new-team', 'plus')}${button('Dodaj pracownika', 'new-person', 'plus', 'primary')}` : '')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews || `<p class="muted">Brak ekip. Dodaj pierwszą ekipę, aby planować zlecenia.</p>`}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2>${state.people.length > 1 ? sortBar('people') : ''}<div class="card-grid">${sorted(state.people, 'people').map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId)?.name ?? '')}` : ''}</p>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-person" data-key="${esc(p.id)}">Edytuj</button>` : ''}${p.phone ? `<a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a>` : ''}</article>`).join('')}</div>`;
   }
 
   function teamDetails(id, crew) {
@@ -347,7 +424,7 @@
     if (!member) return empty('Nie znaleziono członka zespołu.', 'team');
     const list = state.orders.filter((o) => crew ? o.assignment === `team:${id}` : assignedTo(state, o, id));
     const contact = crew ? `<div class="team-mini">${state.people.filter((p) => p.teamId === id).map((p) => `<a href="${routeLink('person', p.id)}">${avatar(p.name, member.color)}<div><b>${esc(p.name)}</b><small>${esc(p.title)}</small></div>${icon('chevron', 15)}</a>`).join('')}</div>` : `<div class="panel-body contact-links">${contacts(member.phone, member.email)}</div>`;
-    return `<div class="back">${actionLink('Wróć do zespołu', 'team')}</div>${heading(esc(member.name), esc(member.specialty ?? member.title))}<div class="details-grid"><div>${panel('Przydzielone zlecenia', orderTable(list))}</div><div>${panel(crew ? 'Członkowie ekipy' : 'Dane kontaktowe', contact)}</div></div>`;
+    return `<div class="back">${actionLink('Wróć do zespołu', 'team')}</div>${heading(esc(member.name), esc(member.specialty ?? member.title))}<div class="details-grid"><div>${panel('Przydzielone zlecenia', `${list.length > 1 ? sortBar('history') : ''}${orderTable(sorted(list, 'history'), false, 'order', 'history')}`)}</div><div>${panel(crew ? 'Członkowie ekipy' : 'Dane kontaktowe', contact)}</div></div>`;
   }
 
   function gallery(photos) {
@@ -835,13 +912,13 @@
     return ['ok', 'Aktualny'];
   }
   function equipmentView() {
-    const list = [...state.equipment].sort((a, b) => nextService(a).localeCompare(nextService(b)));
+    const list = sorted(state.equipment, 'equipment');
     const openEq = new Set(state.orders.filter((o) => o.equipmentId && o.status !== 'closed').map((o) => o.equipmentId));
     const toPlan = list.filter((e) => nextService(e) <= shift(today(), 30) && !openEq.has(e.id)).length;
     const counts = { late: list.filter((e) => eqStatus(e)[0] === 'late').length, warn: list.filter((e) => eqStatus(e)[0] === 'warn').length };
     return `${heading('Urządzenia', 'Rejestr urządzeń u klientów, historia serwisu i plan przeglądów okresowych.', `${button(`Zaplanuj przeglądy${toPlan ? ` (${toPlan})` : ''}`, 'plan-maintenance', 'calendar', toPlan ? 'primary' : '', toPlan ? '' : 'disabled')}${button('Dodaj urządzenie', 'new-equipment', 'plus')}`)}
       <div class="mini-stats"><span><b>${list.length}</b>urządzeń</span><span class="late"><b>${counts.late}</b>po terminie</span><span class="warn"><b>${counts.warn}</b>w ciągu 30 dni</span><span><b>${toPlan}</b>bez zlecenia</span></div>
-      <section class="panel"><table class="order-table"><thead><tr><th>Urządzenie</th><th>Klient / obiekt</th><th>Ostatni serwis</th><th>Następny</th><th>Status</th></tr></thead><tbody>${list.map((e) => {
+      <section class="panel">${sortBar('equipment')}<table class="order-table"><thead><tr>${th('equipment', 'name', 'Urządzenie')}${th('equipment', 'client', 'Klient / obiekt')}${th('equipment', 'last', 'Ostatni serwis')}${th('equipment', 'next', 'Następny')}<th>Status</th></tr></thead><tbody>${list.map((e) => {
         const c = state.clients.find((x) => x.id === e.clientId), site = c?.sites.find((x) => x.id === e.siteId), [lvl, txt] = eqStatus(e);
         return `<tr><td><button type="button" class="order-title linkish" data-act="show-equipment" data-key="${esc(e.id)}">${esc(e.name)}</button><div class="order-meta"><span>${esc(e.model)}</span><span>${esc(e.serial)}</span></div></td><td data-label="Klient"><b>${esc(c?.name)}</b><small>${esc(site?.name)}</small></td><td data-label="Ostatni">${shortDate(e.lastService)}</td><td data-label="Następny"><b>${shortDate(nextService(e))}</b><small>co ${e.intervalMonths} mies.</small></td><td><span class="sla ${lvl}">${txt}</span>${openEq.has(e.id) ? ' <span class="type">zlecenie otwarte</span>' : ''}</td></tr>`;
       }).join('')}</tbody></table></section>`;
@@ -874,12 +951,11 @@
   const lowStock = () => state.items.filter((i) => (state.stock.main?.[i.id] ?? 0) < i.min);
   function stockView() {
     const places = [['main', 'Magazyn'], ...state.teams.map((t) => [t.id, t.name.replace('Ekipa ', '')])];
-    const total = (id) => places.reduce((sum, [p]) => sum + (state.stock[p]?.[id] ?? 0), 0);
     const value = state.items.reduce((sum, i) => sum + total(i.id) * i.cost, 0);
     const low = lowStock();
     return `${heading('Magazyn', 'Stany materiałów w magazynie i w samochodach ekip. Materiały z zaakceptowanych raportów schodzą ze stanu automatycznie.', `${button('Przyjęcie', 'stock-in', 'plus')}${button('Przesunięcie', 'stock-move', 'truck')}${button('Nowy materiał', 'new-item', 'plus', 'primary')}`)}
       <div class="mini-stats"><span><b>${state.items.length}</b>pozycji</span><span class="${low.length ? 'late' : ''}"><b>${low.length}</b>poniżej minimum</span><span><b>${zl0(value)}</b>wartość (cena zakupu)</span></div>
-      <section class="panel"><div class="board-scroll"><table class="order-table stock-table"><thead><tr><th>Materiał</th>${places.map(([, n]) => `<th>${esc(n)}</th>`).join('')}<th>Razem</th><th>Min.</th><th>Zakup / sprzedaż</th></tr></thead><tbody>${state.items.map((i) => `<tr class="${(state.stock.main?.[i.id] ?? 0) < i.min ? 'low' : ''}"><td><button type="button" class="order-title linkish" data-act="edit-item" data-key="${esc(i.id)}">${esc(i.name)}</button><div class="order-meta"><span>${esc(i.unit)}</span></div></td>${places.map(([p]) => { const q = state.stock[p]?.[i.id] ?? 0; return `<td class="num ${q <= 0 ? 'zero' : ''}">${nf(q, 2)}</td>`; }).join('')}<td class="num"><b>${nf(total(i.id), 2)}</b></td><td class="num">${nf(i.min, 2)}</td><td class="num">${zl(i.cost)} / ${zl(i.price)}</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="panel">${sortBar('stock')}<div class="board-scroll"><table class="order-table stock-table"><thead><tr>${th('stock', 'name', 'Materiał')}${places.map(([, n]) => `<th>${esc(n)}</th>`).join('')}${th('stock', 'total', 'Razem')}<th>Min.</th>${th('stock', 'price', 'Zakup / sprzedaż')}</tr></thead><tbody>${sorted(state.items, 'stock').map((i) => `<tr class="${(state.stock.main?.[i.id] ?? 0) < i.min ? 'low' : ''}"><td><button type="button" class="order-title linkish" data-act="edit-item" data-key="${esc(i.id)}">${esc(i.name)}</button><div class="order-meta"><span>${esc(i.unit)}</span></div></td>${places.map(([p]) => { const q = state.stock[p]?.[i.id] ?? 0; return `<td class="num ${q <= 0 ? 'zero' : ''}">${nf(q, 2)}</td>`; }).join('')}<td class="num"><b>${nf(total(i.id), 2)}</b></td><td class="num">${nf(i.min, 2)}</td><td class="num">${zl(i.cost)} / ${zl(i.price)}</td></tr>`).join('')}</tbody></table></div></section>
       ${panel('Ostatnie ruchy', state.moves.length ? `<div class="notices">${state.moves.slice(0, 15).map((m) => { const it = state.items.find((i) => i.id === m.itemId); return `<div class="notice"><span class="tile ${m.qty < 0 ? 'rose' : m.from ? 'blue' : 'teal'}">${icon(m.qty < 0 ? 'tool' : m.from ? 'truck' : 'plus', 17)}</span><span><b>${m.qty < 0 ? 'Zużycie' : m.from ? 'Przesunięcie' : 'Przyjęcie'}: ${esc(it?.name)} ${nf(Math.abs(m.qty), 2)} ${esc(it?.unit)}</b><small>${m.from ? esc(stockName(m.from)) : 'dostawa'}${m.to ? ` → ${esc(stockName(m.to))}` : ''}${m.note ? ` · ${esc(m.note)}` : ''} · ${esc(m.by)} · ${stamp(m.at)}</small></span></div>`; }).join('')}</div>` : empty('Brak ruchów magazynowych.', 'stock'))}`;
   }
   function stockForm(move) {
@@ -1343,6 +1419,8 @@
       location.hash = '#orders';
     },
     'find-reports'() { reportsQuery = filters.q ?? ''; reportsTab = 'closed'; if (!viewOrders().some((o) => inTab(o, 'closed') && orderWords(o).includes(reportsQuery.trim().toLocaleLowerCase('pl')))) reportsTab = 'review'; location.hash = '#reports'; },
+    sort(el) { const { list, key } = el.dataset, [active, dir] = sortOf(list); setSort(list, key, active === key ? -dir : firstDir(list, key)); document.querySelector(`.th-sort[data-list="${list}"][data-key="${key}"]`)?.focus({ preventScroll: true }); },
+    'sort-dir'(el) { const { list } = el.dataset, [key, dir] = sortOf(list); setSort(list, key, -dir); document.querySelector(`.sort-dir[data-list="${list}"]`)?.focus({ preventScroll: true }); },
     'clear-filters'() { filters = {}; render(); document.querySelector('[name=q]')?.focus(); },
     'mine-tab'(el) { mineTab = el.dataset.key; mineLimit = 20; render(); document.querySelector('.big-tabs .selected')?.focus(); },
     'mine-more'() { mineLimit += 20; render(); },
@@ -1511,6 +1589,7 @@
     if (item.id === 'scan-file') { scanPhoto(item); return; }
     if (item.name === 'pricing') { const box = item.closest('[data-price]'); box.querySelector('.price-amount').hidden = item.value !== 'fixed'; box.querySelector('.price-auto').hidden = item.value !== 'auto'; if (item.value === 'fixed') item.form.elements.price.focus(); return; }
     if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
+    if (item.dataset.sort) { const list = item.dataset.sort; setSort(list, item.value, firstDir(list, item.value)); document.querySelector(`[data-sort="${list}"]`)?.focus({ preventScroll: true }); return; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
     if (item.id === 'map-date') { mapDate = item.value || today(); render(); }
     if (item.id === 'stats-range') { statsRange = Number(item.value); render(); }
@@ -1525,6 +1604,7 @@
   document.addEventListener('input', (event) => {
     if (event.target.name === 'zip' && event.target.closest('[data-address]')) { zipTyped(event.target.form); return; }
     if (event.target.name === 'city' && event.target.closest('[data-address]')) { cityTyped(event.target.form); return; }
+    if (event.target.id === 'client-q') { clientsQuery = event.target.value; document.querySelector('#client-results').innerHTML = clientResults(); return; }
     if (event.target.id === 'report-q') { reportsQuery = event.target.value; document.querySelector('#report-results').innerHTML = reportResults(); return; }
     if (event.target.form?.id !== 'filters') return;
     filters = Object.fromEntries(new FormData(event.target.form));

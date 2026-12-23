@@ -999,3 +999,25 @@ dialog.sign-pad[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) a
   .report-form footer .btn { flex: 1; min-height: 54px; justify-content: center; }
   .report-form footer [data-act=close] { display: none; }
 }
+.sort-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 15px; color: #9bc9d4; font-size: .86rem; font-weight: 650; }
+#content > .sort-bar { padding: 0 0 12px; }
+.sort-bar .select select { min-height: 42px; }
+.sort-bar .btn { min-height: 42px; }
+.sort-dir.up svg, .th-sort.up svg { transform: rotate(180deg); }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
+.th-sort svg { opacity: .35; }
+.th-sort:hover, .th-sort.on { color: #b6ff4d; }
+.th-sort.on svg { opacity: 1; }
+.th-sort:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .sort-bar { flex-wrap: nowrap; padding: 9px 11px; }
+  .sort-bar > span:first-child { display: none; }
+  .sort-bar .select { flex: 1; min-width: 0; }
+  .sort-bar .btn, .crew-ui #content .sort-bar .btn { flex: none; min-height: 46px; font-size: .86rem; }
+  .sort-bar .select select { min-height: 46px; }
+  .clients-table tr { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 12px; }
+  .clients-table td:nth-child(-n+3) { flex: 1 1 100%; }
+  .clients-table td[data-label] { color: #9bc9d4; font-size: .82rem; }
+  .clients-table td[data-label]::before { content: attr(data-label) ": "; }
+  .clients-table td .text-link { display: inline-flex; align-items: center; min-height: 36px; }
+}
