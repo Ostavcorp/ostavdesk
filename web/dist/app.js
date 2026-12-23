@@ -921,7 +921,7 @@
       <article class="protocol panel"><header><div class="brand-print"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>OstavDesk</strong></div><div><h1>Protokół odbioru prac</h1><p>Nr ${code(o)}-P · ${longDate(o.date)}</p></div></header>
       <dl class="protocol-grid"><div><dt>Zleceniodawca</dt><dd>${esc(client.name)}<br>${esc(client.phone)}</dd></div><div><dt>Obiekt</dt><dd>${esc(site.name)}<br>${esc(site.address)}</dd></div><div><dt>Rodzaj prac</dt><dd>${types[o.type]} — ${esc(o.title)}</dd></div><div><dt>Wykonawca</dt><dd>${esc(owner?.name ?? '—')}</dd></div></dl>
       <h3>Zakres zlecenia</h3><p class="preserve">${esc(o.description)}</p>
-      <h3>Wykonane prace</h3><p class="preserve">${esc(r.work)}</p>
+      ${r.work ? `<h3>Wykonane prace</h3><p class="preserve">${esc(r.work)}</p>` : ''}
       <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((c) => `<li>${r.checks.includes(c) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(c)}</li>`).join('')}</ul>
       ${r.notes ? `<h3>Uwagi</h3><p class="preserve">${esc(r.notes)}</p>` : ''}
       <h3>Czas pracy i materiały</h3><p>Czas pracy na miejscu: <b>${nf(r.hours ?? 0, 2)} h</b>${r.km ? ` · dojazd ${nf(r.km)} km` : ''}</p>${r.materials?.length ? `<ul class="plain">${r.materials.map((m) => { const it = state.items.find((i) => i.id === m.itemId); return `<li>${esc(it?.name)} — ${nf(m.qty, 2)} ${esc(it?.unit)}</li>`; }).join('')}</ul>` : ''}
@@ -966,9 +966,84 @@
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
   const input = (name, value = '', type = 'text', attrs = '') => `<input type="${type}" name="${name}" value="${esc(value)}" ${attrs}>`;
   const area = (name, value = '', attrs = '') => `<textarea rows="4" name="${name}" ${attrs}>${esc(value)}</textarea>`;
-  const file = (name) => `<input type="file" name="${name}" accept="image/*" multiple><small>Do 6 zdjęć jednorazowo, do 15 MB na plik.</small>`;
+  // Photo field: camera or gallery. Chosen photos wait in `shots` until the form is saved.
+  const MAX_PHOTOS = 6;
+  let shots = {};
+  const photoField = (label, name) => `<div class="field photo-field" data-photos="${name}"><span>${label}</span><div class="photo-buttons">${button('Zrób zdjęcie', 'cam-open', 'camera', 'primary', `data-name="${name}"`)}${button('Z galerii', 'pick-files', 'image')}<input type="file" accept="image/*" multiple hidden></div><div class="shots"></div></div>`;
+  function drawShots(name) {
+    const box = modal.querySelector(`[data-photos="${name}"] .shots`);
+    if (!box) return;
+    box.innerHTML = (shots[name] ?? []).map((x, i) => `<span class="shot"><img src="${x.url}" alt="Zdjęcie ${i + 1}"><button type="button" class="shot-x" data-act="shot-remove" data-name="${name}" data-i="${i}" aria-label="Usuń zdjęcie ${i + 1}">${icon('x', 14)}</button></span>`).join('');
+  }
+  function addShots(name, files) {
+    const list = shots[name] ??= [];
+    let extra = 0;
+    for (const f of files) { if (list.length < MAX_PHOTOS) list.push({ file: f, url: URL.createObjectURL(f) }); else extra++; }
+    if (extra) notify(`Maksymalnie ${MAX_PHOTOS} zdjęć w jednym polu.`);
+    drawShots(name);
+  }
+  function clearShots() { Object.values(shots).flat().forEach((x) => URL.revokeObjectURL(x.url)); shots = {}; }
+
+  // ---------- Camera ----------
+  let cam = null;
+  function closeCamera() {
+    if (!cam) return;
+    const c = cam; cam = null;
+    c.stream?.getTracks().forEach((t) => t.stop());
+    if (c.box.open) c.box.close();
+    c.box.remove();
+  }
+  async function openCamera(name) {
+    closeCamera();
+    const box = document.createElement('dialog');
+    box.className = 'camera'; box.setAttribute('aria-label', 'Aparat');
+    box.innerHTML = `<video playsinline muted autoplay></video><p class="cam-hint" role="status">Uruchamianie aparatu…</p><div class="cam-bar">${button('Gotowe', 'cam-done', 'check')}<button type="button" class="cam-shutter" data-act="cam-shot" aria-label="Zrób zdjęcie" disabled></button><span class="cam-side"><button type="button" class="btn" data-act="cam-torch" aria-pressed="false" hidden>Lampa</button><b class="cam-count" aria-live="polite"></b></span></div>`;
+    document.body.append(box);
+    const me = cam = { box, name, stream: null };
+    box.addEventListener('cancel', (e) => { e.preventDefault(); closeCamera(); });
+    box.showModal();
+    camCount();
+    const hint = box.querySelector('.cam-hint');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (cam !== me) { stream.getTracks().forEach((t) => t.stop()); return; }
+      me.stream = stream;
+      const video = box.querySelector('video');
+      video.srcObject = stream;
+      await video.play();
+      if (cam !== me) return;
+      hint.textContent = '';
+      box.querySelector('.cam-shutter').disabled = false;
+      camCount();
+      const track = stream.getVideoTracks()[0];
+      if (track.getCapabilities?.().torch) box.querySelector('[data-act=cam-torch]').hidden = false;
+    } catch {
+      if (cam === me) hint.textContent = 'Brak dostępu do aparatu. Zezwól na aparat w ustawieniach telefonu albo wybierz zdjęcie z galerii.';
+    }
+  }
+  function camCount() {
+    const n = (shots[cam.name] ?? []).length;
+    cam.box.querySelector('.cam-count').textContent = `${n} / ${MAX_PHOTOS}`;
+    cam.box.querySelector('.cam-shutter').disabled = !cam.stream || n >= MAX_PHOTOS;
+  }
+  async function takeShot() {
+    const c = cam, video = c?.box.querySelector('video');
+    if (!video?.videoWidth) return;
+    c.box.querySelector('.cam-shutter').disabled = true;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (cam !== c) return;
+    if (!blob) { notify('Nie udało się zrobić zdjęcia.'); camCount(); return; }
+    addShots(c.name, [new File([blob], `zdjecie-${Date.now()}.jpg`, { type: 'image/jpeg' })]);
+    navigator.vibrate?.(40);
+    video.classList.remove('flash'); void video.offsetWidth; video.classList.add('flash');
+    camCount();
+  }
   const submitButton = (label, variant = 'primary', value = 'save') => `<button type="submit" class="btn ${variant}" value="${value}">${label}</button>`;
   function dialog(title, body, buttons, submit, wide = false) {
+    clearShots();
     activeModal = { submit };
     modal.className = wide ? 'wide' : '';
     modal.innerHTML = `<form id="dialog-form"><header><h2 id="modal-title">${title}</h2><button class="icon-btn" type="button" data-act="close" aria-label="Zamknij">${icon('x')}</button></header><div class="modal-body">${body}<p class="form-error" role="alert" hidden></p></div><footer>${button('Anuluj', 'close')}${buttons}</footer></form>`;
@@ -999,9 +1074,9 @@
       <div class="form-grid three">${field('Typ zlecenia', select('type','Typ zlecenia',opts(types,order?.type),true))}${field('Priorytet', select('priority','Priorytet',opts(priorities,order?.priority ?? 'normal'),true))}${field('Telefon kontaktowy', input('phone', order?.phone ?? c.phone,'tel','maxlength="40"'))}</div>
       <div class="form-grid">${field('Urządzenie (opcjonalnie)', select('equipmentId','Urządzenie', equipmentOptions(c.id, order?.equipmentId ?? presetEquipment)))}${field('Planowany czas (h)', input('duration', order?.duration ?? state.settings.durations[order?.type ?? 'installation'], 'number', 'min="0.25" max="24" step="0.25" required'))}</div>
       <div class="form-grid time-fields">${field('Data',input('date',order?.date ?? presetDate ?? today(),'date','required'))}${field('Godzina',input('start',order?.start ?? '09:00','time','required'))}${field('Wykonawca',select('assignment','Wykonawca',assignOptions(order?.assignment ?? presetAssign)))}</div>
-      ${field('Opis prac',area('description',order?.description,'required maxlength="4000"'))}${field('Zdjęcia zlecenia',file('photos'))}`,
+      ${field('Opis prac',area('description',order?.description,'required maxlength="4000"'))}${photoField('Zdjęcia zlecenia','photos')}`,
       submitButton(order ? 'Zapisz zmiany' : 'Utwórz zlecenie'), async (data) => {
-        const photos = await readPhotos(data, 'photos');
+        const photos = await readPhotos('photos');
         state = await repository.write((db) => actions.saveOrder(db, Object.fromEntries(data), key, actor(), photos));
         location.hash = routeLink('order', key ?? state.orders[0].id);
         notify(order ? 'Zapisano zlecenie.' : 'Utworzono zlecenie.');
@@ -1089,20 +1164,19 @@
   function reportForm(order) {
     const report = order.report;
     dialog('Raport z wykonania', `${report?.decision ? `<div class="callout rose">${icon('alert',19)}<div><b>Powód zwrotu</b><p>${esc(report.decision)}</p></div></div>` : ''}
-      ${field('Opis wykonanych prac', area('work', report?.work, 'maxlength="5000"'))}
+      <div class="form-grid">${photoField(`Zdjęcia przed pracą${report?.before.length ? ` · zapisane: ${report.before.length}` : ''}`,'before')}${photoField(`Zdjęcia po pracy${report?.after.length ? ` · zapisane: ${report.after.length}` : ''}`,'after')}</div>
+      ${field('Opis wykonanych prac (opcjonalnie)', area('work', report?.work, 'maxlength="5000"'))}
       <fieldset><legend>Etapy prac</legend>${checklists[order.type].map((check) => `<label class="checkbox"><input name="checks" type="checkbox" value="${esc(check)}" ${report?.checks.includes(check) ? 'checked' : ''}>${esc(check)}</label>`).join('')}</fieldset>
       ${field('Uwagi i wykryte problemy', area('notes', report?.notes, 'maxlength="3000"'))}
       <div class="form-grid">${field('Czas pracy na miejscu (h)', input('hours', report?.hours ?? suggestedHours(order), 'number', 'min="0" max="48" step="0.25" required'))}${field('Dojazd (km)', input('km', report?.km ?? '', 'number', 'min="0" max="2000" step="1" placeholder="np. 18"'))}</div>
       <fieldset><legend>Zużyte materiały <small>z magazynu: ${esc(stockName(stockKey(order)))}</small></legend>${[0, 1, 2, 3].map((i) => { const m = report?.materials?.[i]; return `<div class="material-row">${select(`mat_${i}`, 'Materiał', option('', '— wybierz —', m?.itemId ?? '') + state.items.map((it) => option(it.id, `${it.name} (${it.unit}) · na stanie ${nf(state.stock[stockKey(order)]?.[it.id] ?? 0, 2)}`, m?.itemId ?? '')).join(''))}${input(`qty_${i}`, m?.qty ?? '', 'number', 'min="0" step="0.1" placeholder="Ilość" aria-label="Ilość"')}</div>`; }).join('')}</fieldset>
-      <div class="form-grid">${field(`Zdjęcia przed pracą${report?.before.length ? ` · zapisane: ${report.before.length}` : ''}`,file('before'))}${field(`Zdjęcia po pracy${report?.after.length ? ` · zapisane: ${report.after.length}` : ''}`,file('after'))}</div>
       <fieldset class="signature"><legend>Podpis klienta (odbiór prac)</legend>${report?.signature ? `<p class="muted">Zapisany podpis: ${esc(report.signature.name)}. Narysuj nowy, aby go zastąpić.</p>` : ''}
       <canvas id="signature-pad" width="600" height="190" aria-label="Pole podpisu klienta"></canvas><div class="signature-tools">${input('signer', report?.signature?.name ?? '', 'text', 'maxlength="100" placeholder="Imię i nazwisko klienta" aria-label="Imię i nazwisko podpisującego"')}${button('Wyczyść', 'clear-signature', 'x')}</div></fieldset>`,
       `${submitButton('Zapisz szkic', '', 'draft')}${submitButton('Wyślij do weryfikacji', 'primary', 'send')}`, async (data, command) => {
         const pad = document.querySelector('#signature-pad');
         const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks'), hours: data.get('hours'), km: data.get('km'), materials: [0, 1, 2, 3].map((i) => ({ itemId: data.get(`mat_${i}`), qty: data.get(`qty_${i}`) })), signature: pad?.dataset.signed ? { name: data.get('signer'), image: pad.toDataURL('image/png') } : null };
         const send = command === 'send';
-        if (send && !String(fields.work).trim()) throw new Error('Opisz wykonane prace przed wysłaniem raportu.');
-        const [before, after] = await Promise.all(['before','after'].map((name) => readPhotos(data, name)));
+        const [before, after] = await Promise.all(['before','after'].map((name) => readPhotos(name)));
         state = await repository.write((db) => actions.saveReport(db, order.id, fields, { before, after }, send, employee, actor()));
         notify(send ? 'Wysłano raport do weryfikacji.' : 'Zapisano szkic raportu.');
       }, true);
@@ -1131,9 +1205,8 @@
     pad.addEventListener('pointercancel', stop);
   }
 
-  async function readPhotos(data, name) {
-    const files = data.getAll(name).filter((entry) => entry instanceof File && entry.size);
-    if (files.length > 6) throw new Error('Wybierz maksymalnie 6 zdjęć w każdym polu.');
+  async function readPhotos(name) {
+    const files = (shots[name] ?? []).map((x) => x.file).filter((f) => f.size);
     const photos = [];
     for (const original of files) {
       if (original.size > 15 * 1024 * 1024) throw new Error(`Plik ${original.name} przekracza 15 MB.`);
@@ -1214,6 +1287,15 @@
       state = await repository.write((db) => actions.saveContract(db, el.dataset.key, { remove: true }, actor()));
       modal.close(); render(); notify('Usunięto umowę.');
     },
+    'cam-open'(el) { openCamera(el.dataset.name); },
+    'cam-shot'() { takeShot(); },
+    'cam-done'() { closeCamera(); },
+    async 'cam-torch'(el) {
+      const on = el.getAttribute('aria-pressed') !== 'true';
+      try { await cam.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); el.setAttribute('aria-pressed', on); } catch { notify('Lampa jest niedostępna.'); }
+    },
+    'pick-files'(el) { el.parentElement.querySelector('input[type=file]').click(); },
+    'shot-remove'(el) { const [x] = shots[el.dataset.name].splice(Number(el.dataset.i), 1); URL.revokeObjectURL(x.url); drawShots(el.dataset.name); },
     assign(el, order) { if (canManage() && order) assignDialog(order); },
     'edit-order'(el, order) { if (canManage() && order) orderForm(order); },
     'move-order'(el, order) {
@@ -1246,8 +1328,8 @@
     'return-report'(el, order) { if (canReview() && order) verifyForm(order, false); },
     comment(el, order) {
       if (!order) return;
-      dialog('Dodaj komentarz lub zdjęcie', `${field('Komentarz',area('comment','','maxlength="2000"'))}${field('Zdjęcia',file('photos'))}`,submitButton('Dodaj'),async (data) => {
-        const photos = await readPhotos(data, 'photos');
+      dialog('Dodaj komentarz lub zdjęcie', `${field('Komentarz',area('comment','','maxlength="2000"'))}${photoField('Zdjęcia','photos')}`,submitButton('Dodaj'),async (data) => {
+        const photos = await readPhotos('photos');
         state = await repository.write((db) => actions.addComment(db, order.id, data.get('comment'), actor(), photos));
         notify('Zapisano wpis.');
       });
@@ -1325,6 +1407,8 @@
       else location.hash = next;
     }
     if (item.form?.id === 'dialog-form' && item.name === 'type' && item.form.elements.duration) item.form.elements.duration.value = state.settings.durations[item.value];
+    const photoBox = item.type === 'file' && item.closest('[data-photos]');
+    if (photoBox) { addShots(photoBox.dataset.photos, [...item.files]); item.value = ''; return; }
     if (item.id === 'scan-file') { scanPhoto(item); return; }
     if (item.name === 'person' && item.form?.id === 'dialog-form') { const box = item.form.querySelector('.new-person'); if (box) box.hidden = item.value !== '__new'; }
     if (item.id === 'board-mode') { boardMode = item.value; render(); }
@@ -1411,6 +1495,7 @@
     } catch (error) { notify(error.message); render(); }
   });
   window.addEventListener('hashchange', () => {
+    closeCamera();
     const login = loginHash();
     if (login) { if (!cloud()) { modePref.set(''); state = null; authScreen('login', { who: login }); } else history.replaceState(null, '', '#dashboard'); return; }
     const inv = location.hash.match(/^#invite\/(\w+)/);
