@@ -47,7 +47,11 @@
     if (isPhoto(value)) return { name: value.name, id: value.id };
     return value;
   };
-  const json = (value) => JSON.stringify(value, replacer);
+  // Keys are sorted: the database returns them in its own order, and that alone must not look like a change.
+  const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+  const json = (value) => JSON.stringify(sorted(JSON.parse(JSON.stringify(value ?? null, replacer))));
+  const crew = () => session()?.user?.role === 'crew';
+  const canSend = (kind) => !crew() || kind === 'order'; // the server accepts only orders from a crew member
   function toRecords(state) {
     const map = new Map();
     for (const [list, kind] of Object.entries(LISTS)) for (const item of state[list] ?? []) map.set(`${kind}:${item.id}`, { kind, key: String(item.id), data: item });
@@ -90,7 +94,7 @@
   let repo = null, companyId = '', rev = 0, synced = new Map(), timer = 0, pushing = null, pushAgain = false, listeners = new Set(), status = 'ok', stopped = false;
   const setStatus = (s) => { if (status !== s) { status = s; listeners.forEach((f) => f({ type: 'status', status })); } };
   const metaKey = () => `cloud-meta:${companyId}`;
-  async function saveMeta() { await repo.put(metaKey(), { rev, synced: [...synced] }); }
+  async function saveMeta() { await repo.put(metaKey(), { v: 2, rev, synced: [...synced] }); }
 
   async function start(repository, onEvent) {
     repo = repository;
@@ -105,7 +109,7 @@
     const cached = await repo.get(repo.key);
     const meta = await repo.get(metaKey());
     if (cached && meta) {
-      rev = meta.rev; synced = new Map(meta.synced);
+      rev = meta.rev; synced = new Map(meta.v === 2 ? meta.synced : meta.synced.map(([k, v]) => [k, json(JSON.parse(v))]));
       if (user.role === 'crew') {
         // Send edits made offline first; only then reload, because newly assigned orders need a full load.
         await push();
@@ -118,15 +122,29 @@
     loop();
     return user;
   }
-  async function fullLoad() {
+  // Loads everything from the server. Local edits that were not sent yet stay, except records the server refused.
+  async function fullLoad(refused = new Set()) {
     const data = await rpc('desk_load', { p_token: token() });
-    const state = window.Ostav.emptyState(data.user.company.name);
-    for (const r of data.records) applyRecord(state, r);
-    const local = await repo.get(repo.key);
-    if (local) for (const o of local.orders ?? []) { const remote = state.orders.find((x) => x.id === o.id); if (remote) keepBlobs(o, remote); }
-    await repo.put(repo.key, state);
-    rev = data.rev;
-    synced = new Map([...toRecords(state)].map(([k, r]) => [k, json(r.data)]));
+    const fresh = window.Ostav.emptyState(data.user.company.name);
+    for (const r of data.records) applyRecord(fresh, r);
+    const serverSide = new Map([...toRecords(fresh)].map(([k, r]) => [k, json(r.data)]));
+    const merge = (local) => {
+      for (const o of local.orders ?? []) { const remote = fresh.orders.find((x) => x.id === o.id); if (remote) keepBlobs(o, remote); }
+      const mine = toRecords(local);
+      if (synced.size) {
+        for (const [k, r] of mine) {
+          if (refused.has(k) || !canSend(r.kind) || (crew() && !serverSide.has(k))) continue;
+          if (json(r.data) !== synced.get(k)) applyRecord(fresh, { kind: r.kind, key: r.key, data: r.data });
+        }
+        if (!crew()) for (const k of synced.keys()) if (!mine.has(k) && !refused.has(k)) { const [kind, ...rest] = k.split(':'); applyRecord(fresh, { kind, key: rest.join(':'), deleted: true }); }
+      }
+      synced = serverSide;
+      rev = data.rev;
+      Object.keys(local).forEach((key) => delete local[key]);
+      Object.assign(local, fresh);
+    };
+    if (await repo.get(repo.key)) await repo.write(merge);
+    else { synced = serverSide; rev = data.rev; await repo.put(repo.key, fresh); }
     await saveMeta();
   }
   function loop() {
@@ -145,16 +163,25 @@
     const incoming = result.records.filter((r) => {
       const k = `${r.kind}:${r.key}`;
       const local = current.get(k);
+      if (!canSend(r.kind)) return true;
       const localChanged = local ? json(local.data) !== synced.get(k) : synced.has(k);
       return !localChanged; // local edits not yet sent win; they are pushed next
     });
     if (incoming.length) {
       await repo.write((state) => { for (const r of incoming) applyRecord(state, r); }).catch(() => {});
       for (const r of incoming) { const k = `${r.kind}:${r.key}`; if (r.deleted) synced.delete(k); else synced.set(k, json(r.data)); }
+      await settleMeta(incoming);
       listeners.forEach((f) => f({ type: 'remote', count: incoming.length }));
     }
     rev = Math.max(rev, result.rev);
     await saveMeta();
+  }
+  // The counter record carries this app's data version. When only that differs, nothing needs to be sent back.
+  async function settleMeta(incoming) {
+    const r = incoming.find((x) => x.kind === 'doc' && x.key === 'meta');
+    if (!r?.data) return;
+    const local = toRecords(await repo.get(repo.key)).get('doc:meta').data;
+    if (local.nextNumber === r.data.nextNumber && local.company === (r.data.company ?? '')) synced.set('doc:meta', json(local));
   }
   function pending() { return pushAgain; }
   function schedulePush() {
@@ -184,14 +211,16 @@
   async function push() {
     if (!token() || stopped) return;
     setStatus('saving');
+    let sending = [];
     try {
       await uploadPhotos();
       const current = toRecords(await repo.get(repo.key));
       const changes = [];
-      for (const [k, r] of current) { const s = json(r.data); if (synced.get(k) !== s) changes.push({ kind: r.kind, key: r.key, data: JSON.parse(s), _k: k, _s: s }); }
-      for (const k of synced.keys()) if (!current.has(k)) { const [kind, ...rest] = k.split(':'); changes.push({ kind, key: rest.join(':'), deleted: true, _k: k }); }
-      for (let i = 0; i < changes.length; i += 300) {
-        const chunk = changes.slice(i, i + 300);
+      for (const [k, r] of current) { if (!canSend(r.kind)) continue; const s = json(r.data); if (synced.get(k) !== s) changes.push({ kind: r.kind, key: r.key, data: JSON.parse(s), _k: k, _s: s }); }
+      if (!crew()) for (const k of synced.keys()) if (!current.has(k)) { const [kind, ...rest] = k.split(':'); changes.push({ kind, key: rest.join(':'), deleted: true, _k: k }); }
+      const size = crew() ? 1 : 300; // one refused order must not hold back the others
+      for (let i = 0; i < changes.length; i += size) {
+        const chunk = sending = changes.slice(i, i + size);
         const result = await rpc('desk_save', { p_token: token(), p_changes: chunk.map(({ _k, _s, ...c }) => c) });
         for (const c of chunk) { if (c.deleted) synced.delete(c._k); else synced.set(c._k, c._s); }
         if (result.adjusted?.length) {
@@ -207,8 +236,10 @@
       if (e.code === 'FORBIDDEN') {
         // the server refused: restore the server version on this device
         listeners.forEach((f) => f({ type: 'error', message: e.message }));
-        await fullLoad().catch(() => {});
+        await fullLoad(new Set(sending.map((c) => c._k))).catch(() => {});
         listeners.forEach((f) => f({ type: 'remote', count: 1 }));
+      } else if (['QUOTA', 'PHOTO', 'SIZE'].includes(e.code)) {
+        listeners.forEach((f) => f({ type: 'error', message: e.message }));
       } else if (e.code === 'OFFLINE') {
         setTimeout(() => schedulePush(), 20000);
       }

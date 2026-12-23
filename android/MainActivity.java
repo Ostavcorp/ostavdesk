@@ -4,7 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.webkit.PermissionRequest;
+import java.util.ArrayList;
 import java.util.Arrays;
+import android.content.ClipData;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
@@ -102,7 +104,9 @@ public final class MainActivity extends Activity {
                 if (photoResult != null) photoResult.onReceiveValue(null);
                 photoResult = callback;
                 try {
-                    startActivityForResult(params.createIntent(), PICK_PHOTOS);
+                    Intent pick = params.createIntent();
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(pick, PICK_PHOTOS);
                 } catch (ActivityNotFoundException error) {
                     photoResult = null;
                     callback.onReceiveValue(null);
@@ -230,9 +234,24 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_PHOTOS && photoResult != null) {
-            photoResult.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            photoResult.onReceiveValue(resultCode == RESULT_OK ? chosenFiles(data) : null);
             photoResult = null;
         }
+    }
+
+    /** Many galleries return the chosen photos in ClipData, which FileChooserParams.parseResult ignores. */
+    private static Uri[] chosenFiles(Intent data) {
+        if (data == null) return null;
+        ClipData clip = data.getClipData();
+        if (clip != null && clip.getItemCount() > 0) {
+            ArrayList<Uri> list = new ArrayList<>();
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null) list.add(uri);
+            }
+            if (!list.isEmpty()) return list.toArray(new Uri[0]);
+        }
+        return data.getData() == null ? null : new Uri[] { data.getData() };
     }
 
     @Override public void onBackPressed() {
