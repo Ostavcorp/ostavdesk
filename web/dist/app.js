@@ -368,7 +368,7 @@
       <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p>
       ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
       <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
-      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${esc(report.signature.name)} · ${stamp(report.signature.at)}</span></div>` : ''}
+      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${[esc(report.signature.name), stamp(report.signature.at)].filter(Boolean).join(' · ')}</span></div>` : '<h3>Podpis klienta</h3><p class="muted">Bez podpisu.</p>'}
       ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`;
   }
   function reportView(id) {
@@ -966,7 +966,7 @@
       ${r.notes ? `<h3>Uwagi</h3><p class="preserve">${esc(r.notes)}</p>` : ''}
       <h3>Czas pracy i materiały</h3><p>Czas pracy na miejscu: <b>${nf(r.hours ?? 0, 2)} h</b>${r.km ? ` · dojazd ${nf(r.km)} km` : ''}</p>${r.materials?.length ? `<ul class="plain">${r.materials.map((m) => { const it = state.items.find((i) => i.id === m.itemId); return `<li>${esc(it?.name)} — ${nf(m.qty, 2)} ${esc(it?.unit)}</li>`; }).join('')}</ul>` : ''}
       ${r.after.length ? `<h3>Dokumentacja zdjęciowa</h3>${gallery(r.after)}` : ''}
-      <div class="protocol-sign"><div><span class="sign-box">${r.signature ? `<img src="${esc(r.signature.image)}" alt="Podpis">` : ''}</span><small>Podpis zleceniodawcy${r.signature ? `: ${esc(r.signature.name)}, ${stamp(r.signature.at)}` : ''}</small></div>
+      <div class="protocol-sign"><div><span class="sign-box">${r.signature ? `<img src="${esc(r.signature.image)}" alt="Podpis">` : ''}</span><small>Podpis zleceniodawcy${r.signature ? `: ${[esc(r.signature.name), stamp(r.signature.at)].filter(Boolean).join(', ')}` : ''}</small></div>
       <div><span class="sign-box accept">${accepted ? `${icon('check', 22)} Zaakceptowano` : 'Oczekuje na weryfikację'}</span><small>${accepted ? `${esc(accepted.by)}, ${stamp(accepted.at)}` : 'Kierownik'}</small></div></div>
       <footer>Dokument wygenerowany w OstavDesk (wersja demonstracyjna).</footer></article>`;
   }
@@ -1210,8 +1210,8 @@
       ${field('Uwagi i wykryte problemy', area('notes', report?.notes, 'maxlength="3000"'))}
       <div class="form-grid">${field('Czas pracy na miejscu (h)', input('hours', report?.hours ?? suggestedHours(order), 'number', 'min="0" max="48" step="0.25" required'))}${field('Dojazd (km)', input('km', report?.km ?? '', 'number', 'min="0" max="2000" step="1" placeholder="np. 18"'))}</div>
       <fieldset><legend>Zużyte materiały <small>z magazynu: ${esc(stockName(stockKey(order)))}</small></legend>${[0, 1, 2, 3].map((i) => { const m = report?.materials?.[i]; return `<div class="material-row">${select(`mat_${i}`, 'Materiał', option('', '— wybierz —', m?.itemId ?? '') + state.items.map((it) => option(it.id, `${it.name} (${it.unit}) · na stanie ${nf(state.stock[stockKey(order)]?.[it.id] ?? 0, 2)}`, m?.itemId ?? '')).join(''))}${input(`qty_${i}`, m?.qty ?? '', 'number', 'min="0" step="0.1" placeholder="Ilość" aria-label="Ilość"')}</div>`; }).join('')}</fieldset>
-      <fieldset class="signature"><legend>Podpis klienta (odbiór prac)</legend>${report?.signature ? `<p class="muted">Zapisany podpis: ${esc(report.signature.name)}. Narysuj nowy, aby go zastąpić.</p>` : ''}
-      <canvas id="signature-pad" width="600" height="190" aria-label="Pole podpisu klienta"></canvas><div class="signature-tools">${input('signer', report?.signature?.name ?? '', 'text', 'maxlength="100" placeholder="Imię i nazwisko klienta" aria-label="Imię i nazwisko podpisującego"')}${button('Wyczyść', 'clear-signature', 'x')}</div></fieldset>`,
+      <fieldset class="signature"><legend>Podpis klienta (opcjonalnie)</legend>${report?.signature ? `<p class="muted">Podpis jest już zapisany${report.signature.name ? `: ${esc(report.signature.name)}` : ''}. Narysuj nowy, aby go zastąpić.</p>` : ''}
+      <canvas id="signature-pad" width="600" height="190" aria-label="Pole podpisu klienta"></canvas><div class="signature-tools">${input('signer', report?.signature?.name ?? '', 'text', 'maxlength="100" placeholder="Imię i nazwisko (opcjonalnie)" aria-label="Imię i nazwisko podpisującego"')}${button('Wyczyść', 'clear-signature', 'x')}</div></fieldset>`,
       `${submitButton('Zapisz szkic', '', 'draft')}${submitButton('Wyślij do weryfikacji', 'primary', 'send')}`, async (data, command) => {
         const pad = document.querySelector('#signature-pad');
         const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks'), hours: data.get('hours'), km: data.get('km'), materials: [0, 1, 2, 3].map((i) => ({ itemId: data.get(`mat_${i}`), qty: data.get(`qty_${i}`) })), signature: pad?.dataset.signed ? { name: data.get('signer'), image: pad.toDataURL('image/png') } : null };

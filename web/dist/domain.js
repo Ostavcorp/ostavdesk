@@ -398,7 +398,6 @@
         signature: fields.signature?.image ? { name: clean(fields.signature.name), image: String(fields.signature.image), at: time() } : (previous?.signature ?? null),
       };
       if (report.signature?.image && !report.signature.image.startsWith('data:image/png;base64,')) fail('Nieprawidłowy podpis.');
-      if (submit && report.signature && !report.signature.name) fail('Podaj imię i nazwisko osoby podpisującej.');
       if (submit && !report.work && !report.before.length && !report.after.length) fail('Dodaj zdjęcie albo opis prac.');
       if (submit && !report.hours) fail('Podaj czas pracy na miejscu.');
       if (submit) {
