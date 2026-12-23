@@ -37,7 +37,7 @@
     .bar .btn { min-height: 40px; padding: 0 16px; }
     @media (max-width: 760px) { .bar nav { display: none; } .bar .btn { margin-left: auto; } }
   </style>
-  <header><div class="wrap bar"><a class="logo" href="#"><img src="app/icon-192.png" alt="">Ostav<span>Desk</span></a><nav><a href="#funkcje">Funkcje</a><a href="#jak">Jak to działa</a><a href="#ekrany">Ekrany</a><a href="#pobierz">Pobierz</a></nav><a class="btn" href="app/">Zaloguj się</a><a class="btn main" href="app/#demo">Otwórz demo</a></div></header>
+  <header><div class="wrap bar"><a class="logo" href="#"><img src="app/icon-192.png" alt=""><b>Ostav<span>Desk</span></b></a><nav><a href="#funkcje">Funkcje</a><a href="#jak">Jak to działa</a><a href="#ekrany">Ekrany</a><a href="#pobierz">Pobierz</a><a href="#dostep">Dla firm</a></nav><a class="btn main" href="#logowanie">Zaloguj się</a></div></header>
 
   <style>
     .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: center; padding: 64px 0 40px; }
@@ -46,6 +46,7 @@
     .hero p { color: var(--muted); font-size: 1.12rem; margin: 20px 0 28px; max-width: 34em; }
     .cta { display: flex; flex-wrap: wrap; gap: 12px; }
     .shot { position: relative; }
+    .shot img { height: auto; }
     .shot .desk { width: 100%; border-radius: 18px; border: 1px solid #1d6b7f; box-shadow: 0 30px 80px #000c, 0 0 0 1px #00e5ff14; }
     .shot .phone { position: absolute; right: -10px; bottom: -40px; width: 30%; border-radius: 22px; border: 3px solid #1d6b7f; box-shadow: 0 20px 50px #000d; }
     .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
@@ -75,6 +76,23 @@
     @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   </style>
+  <style>
+    .doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
+    .door { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 26px; border-radius: 20px; border: 1px solid #1d6b7f; background: linear-gradient(160deg, #0b3142, #04182a); transition: transform .15s, border-color .15s; }
+    .door:hover { transform: translateY(-2px); border-color: #00ffdc; }
+    .door > svg { width: 34px; height: 34px; } .door b { display: block; font-size: 1.25rem; } .door small { color: var(--muted); font-size: .93rem; }
+    .door i { font-style: normal; font-size: 1.6rem; color: #00ffdc; }
+    @media (max-width: 760px) { .doors { grid-template-columns: minmax(0, 1fr); } .door { padding: 20px; gap: 14px; } }
+  </style>
+  <section class="wrap block" id="logowanie">
+    <h2>Zaloguj się</h2>
+    <p class="lead">Ten sam login działa na stronie i w aplikacji na telefonie.</p>
+    <div class="doors">
+      <a class="door" href="app/#login/admin"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd166" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.500 3.400 8.300 8 9 4.600-.7 8-4.500 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Administrator firmy</b><small>Tworzy zlecenia, przydziela ekipy i kontroluje prace</small></span><i aria-hidden="true">→</i></a>
+      <a class="door" href="app/#login/worker"><svg viewBox="0 0 24 24" fill="none" stroke="#49ff91" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.700 6.300a4 4 0 0 0-5.200 5.200L3 18v3h3l6.500-6.500a4 4 0 0 0 5.200-5.200L15 12l-3-3 2.700-2.700Z"/></svg><span><b>Wykonawca</b><small>Widzi swoje zlecenia i wysyła raporty z pracy</small></span><i aria-hidden="true">→</i></a>
+    </div>
+  </section>
+
   <section class="wrap block" id="funkcje">
     <h2>Wszystko, czego potrzebuje firma z ekipami</h2>
     <p class="lead">Od przyjęcia zgłoszenia po rozliczenie — bez arkuszy, telefonów i zdjęć wysyłanych na komunikatorach.</p>
@@ -147,10 +165,37 @@
   </section>
 
   <style>
+    .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 34px; align-items: start; }
+    .ask ol { margin: 22px 0 0; padding-left: 22px; color: #cfe6ee; } .ask li { margin: 8px 0; }
+    .ask form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 24px; border-radius: 20px; border: 1px solid #1d6b7f; background: linear-gradient(160deg, #0b3142, #04182a); }
+    .ask label { display: grid; gap: 6px; font-weight: 650; font-size: .92rem; } .ask .full { grid-column: 1 / -1; }
+    .ask input, .ask textarea { width: 100%; min-height: 46px; padding: 10px 13px; border-radius: 12px; border: 1px solid #145a70; background: #04131d; color: var(--ink); font: inherit; } .ask textarea { min-height: 92px; resize: vertical; }
+    .ask input:focus-visible, .ask textarea:focus-visible, .btn:focus-visible, .door:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
+    .ask button { font: inherit; font-weight: 800; cursor: pointer; }
+    .ask .note { margin: 0; overflow-wrap: anywhere; }
+    @media (max-width: 860px) { .ask { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 480px) { .ask form { grid-template-columns: minmax(0, 1fr); padding: 18px; } }
+  </style>
+  <section class="wrap block" id="dostep">
+    <div class="ask">
+      <div><h2>Dostęp dla Twojej firmy</h2><p class="lead">Napisz do nas, a przygotujemy konto firmy.</p><ol><li>Wypełnij formularz. Otworzy się gotowa wiadomość e-mail, wystarczy ją wysłać.</li><li>Utworzymy firmę i odeślemy link dla administratora.</li><li>Administrator ustawi własne hasło i zaprosi pracowników.</li></ol></div>
+      <form id="ask-form">
+        <label class="full">Nazwa firmy<input name="company" required maxlength="120" autocomplete="organization"></label>
+        <label>Imię i nazwisko<input name="person" required maxlength="120" autocomplete="name"></label>
+        <label>Telefon<input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>
+        <label>NIP<input name="tax" maxlength="30" inputmode="numeric"></label>
+        <label>Liczba pracowników<input name="people" type="number" min="1" max="100000" inputmode="numeric"></label>
+        <label class="full">Wiadomość<textarea name="text" maxlength="1500"></textarea></label>
+        <button class="btn main full" type="submit">Przygotuj e-mail</button>
+        <p class="note full" id="ask-note" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <style>
     footer { border-top: 1px solid #0f3a4c; padding: 28px 0 40px; color: #6f98a4; font-size: .88rem; }
     footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
   </style>
-  <footer><div class="wrap"><span>© <span id="year"></span> Ostavcorp · OstavDesk</span><span><a href="app/">Zaloguj się</a> · <a href="app/#demo">Demo</a> · <a href="#pobierz">Pobierz</a> · <a href="https://github.com/Ostavcorp/ostavdesk/releases">Wydania</a></span></div></footer>
+  <footer><div class="wrap"><span>© <span id="year"></span> Ostavcorp · OstavDesk</span><span><a href="#logowanie">Zaloguj się</a> · <a href="app/#demo">Demo</a> · <a href="#dostep">Dla firm</a> · <a href="#pobierz">Pobierz</a> · <a href="https://github.com/Ostavcorp/ostavdesk/releases">Wydania</a></span></div></footer>
 
   <script>
   {
@@ -180,6 +225,20 @@
     };
     s.onerror = () => { document.querySelector('#qr-apk').textContent = 'Kod QR niedostępny offline'; document.querySelector('#qr-demo').textContent = DEMO; };
     document.body.append(s);
+    // Access requests: the address is set in the managers' panel and read from the server.
+    let contact = '';
+    const note = document.querySelector('#ask-note'), form = document.querySelector('#ask-form');
+    const ready = fetch((window.OSTAV_API_URL ?? 'https://jfbnlorupiexserzcevk.supabase.co/rest/v1/rpc/') + 'desk_contact', { method: 'POST', headers: { apikey: 'sb_publishable_7Ca348yk_-AJab_XOYxrOg_B5baA8ol', 'Content-Type': 'application/json' }, body: '{}' })
+      .then((r) => r.ok ? r.json() : null).then((v) => { contact = v || ''; }).catch(() => {}).then(() => { if (contact) note.textContent = `Wiadomość trafi na adres ${contact}`; else { note.textContent = 'Zgłoszenia uruchomimy wkrótce.'; form.querySelector('button').disabled = true; form.querySelector('button').style.opacity = .5; } });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await ready;
+      if (!contact) return;
+      const d = Object.fromEntries(new FormData(form));
+      const body = [`Firma: ${d.company}`, `NIP: ${d.tax || '-'}`, `Osoba kontaktowa: ${d.person}`, `Telefon: ${d.phone || '-'}`, `Liczba pracowników: ${d.people || '-'}`, '', d.text].join('\n');
+      location.href = `mailto:${contact}?subject=${encodeURIComponent(`Prośba o dostęp: ${d.company}`)}&body=${encodeURIComponent(body)}`;
+      note.textContent = `Wyślij wiadomość w programie pocztowym. Jeśli się nie otworzył, napisz na ${contact}`;
+    });
     fetch('version.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : Promise.reject()).then((v) => {
       document.querySelector('#ver').textContent = `OstavDesk ${v.version}`;
       document.querySelector('#ver-date').textContent = `wydanie ${v.build} · ${new Date(v.date).toLocaleDateString('pl-PL')}`;

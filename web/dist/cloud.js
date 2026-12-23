@@ -237,24 +237,9 @@
     return photoCache.get(id);
   }
 
-  // ---------- Platform owner ----------
-  const ownerToken = () => store.get('ostav-owner')?.token;
-  async function ownerCall(name, args = {}) {
-    try { return await rpc(name, { p_token: ownerToken() ?? '', ...args }); }
-    catch (e) { if (e.code === 'SESSION') store.set('ostav-owner', null); throw e; }
-  }
-
   // ---------- Accounts ----------
   const api = {
     CloudError, rpc, session, token, status: () => status, start, stop, pull, push: schedulePush, photoUrl, toRecords,
-    ownerSession: () => store.get('ostav-owner'),
-    async ownerLogin(login, password) { const r = await rpc('desk_owner_login', { p_login: login, p_password: password }); store.set('ostav-owner', r); return r; },
-    async ownerSetup(code, name, login, password) { const r = await rpc('desk_owner_setup', { p_code: code, p_name: name, p_login: login, p_password: password }); store.set('ostav-owner', r); return r; },
-    async ownerLogout() { const t = ownerToken(); store.set('ostav-owner', null); if (t) await rpc('desk_owner_logout', { p_token: t }).catch(() => {}); },
-    ownerOverview: () => ownerCall('desk_owner_overview'),
-    ownerCompany: (id, blocked, reason, quota) => ownerCall('desk_owner_company', { p_company: id, p_blocked: blocked, p_reason: reason, p_quota: quota }),
-    ownerPassword: (oldPass, newPass) => ownerCall('desk_owner_password', { p_old: oldPass, p_new: newPass }),
-    async register(fields) { return remember(await rpc('desk_register', { p_company: fields.company, p_name: fields.name, p_login: fields.login, p_password: fields.password })); },
     async login(login, password) { return remember(await rpc('desk_login', { p_login: login, p_password: password })); },
     async logout() { stop(); const t = token(); store.set('ostav-session', null); if (t) await rpc('desk_logout', { p_token: t }).catch(() => {}); },
     async recover(login, code, password) { return remember(await rpc('desk_recover', { p_login: login, p_code: code, p_new: password })); },
