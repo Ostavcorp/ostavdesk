@@ -889,3 +889,10 @@ legend small { color: var(--muted); font-weight: 500; }
 .who button { display: grid; justify-items: center; gap: 3px; padding: 14px 8px; border-radius: 14px; border: 1px solid #145a70; background: #04131d; color: var(--muted); font: inherit; cursor: pointer; }
 .who button b { color: #d6f3fb; } .who button small { font-size: .76rem; }
 .who button[aria-pressed=true] { border-color: #00ffdc; background: #0b4f45; color: #a8ffe9; } .who button[aria-pressed=true] svg { color: #b6ff4d; }
+.zip-grid { grid-template-columns: 130px minmax(0, 1fr); }
+.address-fields .small { margin: 9px 0; }
+.town-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; max-height: 232px; overflow: auto; margin: 0 0 12px; padding: 8px; border: 1px solid #145a70; border-radius: 10px; background: #04131d; }
+.town-list[hidden] { display: none; }
+.town-list button { display: grid; gap: 1px; min-height: 44px; padding: 6px 10px; border: 1px solid #0f3a49; border-radius: 8px; background: #08222f; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.town-list button:hover, .town-list button:focus-visible { border-color: #00e5ff; background: #0b3040; }
+.town-list small { color: #8fb4c2; }

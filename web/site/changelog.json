@@ -1,9 +1,8 @@
 {
   "notes": [
-    "Dwa wejścia do aplikacji: Administrator firmy i Wykonawca.",
-    "Logowanie na stronie i w aplikacji tym samym loginem.",
-    "Nowe firmy dostają dostęp od zespołu OstavDesk: jednorazowy link, własny login i hasło.",
-    "Na stronie formularz „Dostęp dla Twojej firmy”.",
-    "Zarządzanie firmami przeniesione z aplikacji na stronę."
+    "Adres klienta: wpisz kod pocztowy, a program podpowie miejscowość.",
+    "Telefon, e-mail i nazwa obiektu klienta są opcjonalne.",
+    "Dane klienta i adres obiektu można poprawić po zapisaniu.",
+    "Nowi klienci pojawiają się na mapie w swojej miejscowości."
   ]
 }

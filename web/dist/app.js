@@ -63,6 +63,7 @@
   const opts = (object, active) => Object.entries(object).map(([v, l]) => option(v, l, active)).join('');
   const empty = (text, ico = 'orders') => `<div class="empty">${icon(ico, 27)}<p>${text}</p></div>`;
   const tel = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`;
+  const contacts = (phone, email) => `${phone ? `<a href="${tel(phone)}">${icon('phone', 17)}${esc(phone)}</a>` : ''}${email ? `<a href="mailto:${esc(email)}">${icon('mail', 17)}${esc(email)}</a>` : ''}` || '<p class="muted">Brak telefonu i e-maila.</p>';
   const map = (address) => `https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}`;
   function monday(date) { const d = dt(date).getUTCDay(); return shift(date, -((d + 6) % 7)); }
   const money = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', maximumFractionDigits: 2 });
@@ -265,7 +266,7 @@
     if (!list.length) return empty('Brak zleceń w tym widoku.');
     return `<div class="card-grid jobs">${list.map((o) => {
       const site = siteFor(state, o);
-      return `<article class="panel job-card ${o.type}"><div class="job-card-top">${typeTag(o.type)}${badge(o.status)}</div><p class="muted job-number">${code(o)} · ${shortDate(o.date)} · ${esc(o.start)}</p><h2><a href="${routeLink('order', o.id)}">${esc(o.title)}</a></h2><p class="job-address">${icon('pin', 17)}${esc(site.address)}</p><div class="job-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Mapa</a><a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}Zadzwoń</a><a class="btn primary" href="${routeLink('order', o.id)}">Otwórz</a></div></article>`;
+      return `<article class="panel job-card ${o.type}"><div class="job-card-top">${typeTag(o.type)}${badge(o.status)}</div><p class="muted job-number">${code(o)} · ${shortDate(o.date)} · ${esc(o.start)}</p><h2><a href="${routeLink('order', o.id)}">${esc(o.title)}</a></h2><p class="job-address">${icon('pin', 17)}${esc(site.address)}</p><div class="job-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Mapa</a>${o.phone ? `<a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}Zadzwoń</a>` : ''}<a class="btn primary" href="${routeLink('order', o.id)}">Otwórz</a></div></article>`;
     }).join('')}</div>`;
   }
   function mine() {
@@ -312,19 +313,19 @@
     const eqs = state.equipment.filter((e) => e.clientId === id);
     const contractPanel = panel('Umowa serwisowa', k ? `<div class="panel-body contract"><b>${esc(k.number)}</b><span>${longDate(k.from)} – ${longDate(k.until)}${k.until < today() ? ' <span class="sla late">wygasła</span>' : ''}</span><div class="contract-grid"><span><small>Poziom SLA</small><b>${k.level === 'premium' ? 'Premium' : 'Standard'}</b></span><span><small>Stawka</small><b>${zl(k.hourRate)}/h</b></span><span><small>Rabat</small><b>${nf(k.discount)}%</b></span></div></div>` : `<div class="panel-body"><p class="muted">Brak umowy — obowiązują domyślne stawki i czasy SLA.</p></div>`, canManage() ? button(k ? 'Edytuj' : 'Dodaj umowę', 'edit-contract', k ? 'edit' : 'plus', '', `data-key="${esc(id)}"`) : '');
     const eqPanel = panel('Urządzenia', eqs.length ? `<div class="notices">${eqs.map((e) => { const [lvl, txt] = eqStatus(e); return `<button type="button" class="notice" data-act="show-equipment" data-key="${esc(e.id)}"><span class="tile blue">${icon('equipment', 17)}</span><span><b>${esc(e.name)}</b><small>${esc(e.model)} · <span class="sla ${lvl}">${txt}</span></small></span>${icon('chevron', 15)}</button>`; }).join('')}</div>` : empty('Brak urządzeń.', 'equipment'), canManage() ? button('Dodaj', 'new-equipment', 'plus') : '');
-    return `<div class="back">${actionLink('Wszyscy klienci', 'clients')}</div>${heading(esc(client.name), '', button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(id)}"`))}${canMoney() ? `<div class="mini-stats"><span><b>${list.length}</b>zleceń</span><span><b>${list.filter((o) => o.status !== 'closed').length}</b>otwartych</span><span><b>${zl0(revenue)}</b>przychód ${year}</span><span><b>${eqs.length}</b>urządzeń</span></div>` : ''}<div class="details-grid"><div class="stack">${panel('Historia zleceń', orderTable(list.slice(0, 40)))}</div><div class="stack">${contractPanel}${eqPanel}${panel('Dane kontaktowe', `<div class="panel-body contact-links"><a href="${tel(client.phone)}">${icon('phone', 17)}${esc(client.phone)}</a><a href="mailto:${esc(client.email)}">${icon('mail', 17)}${esc(client.email)}</a></div>`)}${panel('Obiekty', `<div class="panel-body sites">${client.sites.map((s) => `<details><summary>${esc(s.name)}</summary><a target="_blank" rel="noopener" href="${map(s.address)}">${esc(s.address)}</a><small>Zakończone zlecenia</small>${list.filter((o) => o.siteId === s.id && o.status === 'closed').map((o) => actionLink(`${code(o)} · ${esc(o.title)}`, 'order', o.id)).join('') || '<span class="muted">Brak zakończonych zleceń.</span>'}</details>`).join('')}</div>`, button('Dodaj obiekt', 'new-site', 'plus', '', `data-key="${esc(id)}"`))}</div></div>`;
+    return `<div class="back">${actionLink('Wszyscy klienci', 'clients')}</div>${heading(esc(client.name), '', button('Nowe zlecenie', 'new-order', 'plus', 'primary', `data-client="${esc(id)}"`))}${canMoney() ? `<div class="mini-stats"><span><b>${list.length}</b>zleceń</span><span><b>${list.filter((o) => o.status !== 'closed').length}</b>otwartych</span><span><b>${zl0(revenue)}</b>przychód ${year}</span><span><b>${eqs.length}</b>urządzeń</span></div>` : ''}<div class="details-grid"><div class="stack">${panel('Historia zleceń', orderTable(list.slice(0, 40)))}</div><div class="stack">${contractPanel}${eqPanel}${panel('Dane kontaktowe', `<div class="panel-body contact-links">${contacts(client.phone, client.email)}</div>`, canManage() ? button('Edytuj', 'edit-client', 'edit', '', `data-key="${esc(id)}"`) : '')}${panel('Obiekty', `<div class="panel-body sites">${client.sites.map((s) => `<details><summary>${esc(s.name)}</summary><a target="_blank" rel="noopener" href="${map(s.address)}">${esc(s.address)}</a>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-site" data-key="${esc(id)}" data-site="${esc(s.id)}">Popraw adres</button>` : ''}<small>Zakończone zlecenia</small>${list.filter((o) => o.siteId === s.id && o.status === 'closed').map((o) => actionLink(`${code(o)} · ${esc(o.title)}`, 'order', o.id)).join('') || '<span class="muted">Brak zakończonych zleceń.</span>'}</details>`).join('')}</div>`, button('Dodaj obiekt', 'new-site', 'plus', '', `data-key="${esc(id)}"`))}</div></div>`;
   }
 
   function team() {
     const crews = state.teams.map((t) => `<article class="panel entity"><span class="tile ${t.color}">${icon('team', 22)}</span><h2>${actionLink(esc(t.name), 'crew', t.id)}</h2><p>${esc(t.specialty)}</p>${(() => { const w = monday(today()); const u = C.utilization(state.orders.filter((o) => o.assignment === `team:${t.id}`), w, shift(w, 4), state.settings); return `<div class="util"><span class="meter ${u.pct > 100 ? 'over' : u.pct >= 80 ? 'high' : ''}"><i style="width:${Math.min(100, u.pct)}%"></i></span><small>Obłożenie tygodnia: ${nf(u.pct, 0)}% (${nf(u.planned, 1)} z ${u.capacity} h)</small></div>`; })()}<div class="entity-foot"><span>Pracownicy: ${state.people.filter((p) => p.teamId === t.id).length}</span><span>Otwarte: ${state.orders.filter((o) => o.assignment === `team:${t.id}` && o.status !== 'closed').length}</span></div></article>`).join('');
-    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.', canManage() ? `${button('Dodaj ekipę', 'new-team', 'plus')}${button('Dodaj pracownika', 'new-person', 'plus', 'primary')}` : '')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews || `<p class="muted">Brak ekip. Dodaj pierwszą ekipę, aby planować zlecenia.</p>`}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2><div class="card-grid">${state.people.map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId)?.name ?? '')}` : ''}</p>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-person" data-key="${esc(p.id)}">Edytuj</button>` : ''}<a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a></article>`).join('')}</div>`;
+    return `${heading('Zespół', 'Ekipy, pracownicy i ich przydziały.', canManage() ? `${button('Dodaj ekipę', 'new-team', 'plus')}${button('Dodaj pracownika', 'new-person', 'plus', 'primary')}` : '')}<h2 class="section-title">Ekipy</h2><div class="card-grid">${crews || `<p class="muted">Brak ekip. Dodaj pierwszą ekipę, aby planować zlecenia.</p>`}</div><h2 class="section-title">Pracownicy <small>${state.people.length}</small></h2><div class="card-grid">${state.people.map((p, i) => `<article class="panel entity">${avatar(p.name, ['blue','teal','purple'][i % 3])}<h2>${actionLink(esc(p.name), 'person', p.id)}</h2><p>${esc(p.title)}${p.teamId ? ` · ${esc(state.teams.find((t) => t.id === p.teamId)?.name ?? '')}` : ''}</p>${canManage() ? `<button type="button" class="text-link linkish" data-act="edit-person" data-key="${esc(p.id)}">Edytuj</button>` : ''}${p.phone ? `<a class="entity-contact" href="${tel(p.phone)}">${icon('phone', 16)}${esc(p.phone)}</a>` : ''}</article>`).join('')}</div>`;
   }
 
   function teamDetails(id, crew) {
     const member = crew ? state.teams.find((t) => t.id === id) : personFor(state, id);
     if (!member) return empty('Nie znaleziono członka zespołu.', 'team');
     const list = state.orders.filter((o) => crew ? o.assignment === `team:${id}` : assignedTo(state, o, id));
-    const contact = crew ? `<div class="team-mini">${state.people.filter((p) => p.teamId === id).map((p) => `<a href="${routeLink('person', p.id)}">${avatar(p.name, member.color)}<div><b>${esc(p.name)}</b><small>${esc(p.title)}</small></div>${icon('chevron', 15)}</a>`).join('')}</div>` : `<div class="panel-body contact-links"><a href="${tel(member.phone)}">${icon('phone', 17)}${esc(member.phone)}</a><a href="mailto:${esc(member.email)}">${icon('mail', 17)}${esc(member.email)}</a></div>`;
+    const contact = crew ? `<div class="team-mini">${state.people.filter((p) => p.teamId === id).map((p) => `<a href="${routeLink('person', p.id)}">${avatar(p.name, member.color)}<div><b>${esc(p.name)}</b><small>${esc(p.title)}</small></div>${icon('chevron', 15)}</a>`).join('')}</div>` : `<div class="panel-body contact-links">${contacts(member.phone, member.email)}</div>`;
     return `<div class="back">${actionLink('Wróć do zespołu', 'team')}</div>${heading(esc(member.name), esc(member.specialty ?? member.title))}<div class="details-grid"><div>${panel('Przydzielone zlecenia', orderTable(list))}</div><div>${panel(crew ? 'Członkowie ekipy' : 'Dane kontaktowe', contact)}</div></div>`;
   }
 
@@ -365,7 +366,7 @@
       <div class="detail-label">${code(o)} ${typeTag(o.type)} ${prioTag(o.priority)} ${badge(o.status)} ${slaChip(o)}</div>${heading(esc(o.title), '', controls.join(''))}
       <div class="details-grid"><div class="stack">${panel('Zakres prac', `<div class="panel-body"><p class="preserve">${esc(o.description)}</p></div>`)}${reportPanel}
       ${panel('Komentarze i zdjęcia', `<div class="panel-body"><div class="comment-list">${o.comments.map((item) => `<article><div><b>${esc(item.by)}</b><small>${stamp(item.at)}</small></div><p class="preserve">${esc(item.text)}</p></article>`).join('') || '<p class="muted">Brak komentarzy.</p>'}</div><h3>Zdjęcia zlecenia</h3>${gallery(o.photos)}</div>`, button('Dodaj', 'comment', 'plus', '', key))}</div>
-      <div class="stack">${slaPanel(o)}${canMoney() ? financePanel(o) : ''}${workPanel(o)}${panel('Szczegóły zlecenia', `<div class="panel-body details-list"><div>${icon('clients', 19)}<div><small>Klient i obiekt</small><b>${staff() ? esc(client.name) : actionLink(esc(client.name), 'client', client.id)}</b><span>${esc(site.name)}</span></div></div><div>${icon('pin', 19)}<div><small>Adres</small><span>${esc(site.address)}</span></div></div><div>${icon('calendar', 19)}<div><small>Termin</small><b>${longDate(o.date)}, ${esc(o.start)}</b></div></div><div>${icon('team', 19)}<div><small>Wykonawca</small><b>${esc(assignee?.name ?? 'Bez przydziału')}</b></div></div>${o.equipmentId ? (() => { const eq = state.equipment.find((e) => e.id === o.equipmentId); return eq ? `<div>${icon('equipment', 19)}<div><small>Urządzenie</small><b>${esc(eq.name)}</b><span>${esc(eq.model)} · ${esc(eq.serial)}</span></div></div>` : ''; })() : ''}<div>${icon('clock', 19)}<div><small>Planowany czas</small><b>${nf(o.duration, 2)} h</b></div></div><div class="contact-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Otwórz mapę</a><a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}${esc(o.phone)}</a></div></div>`)}
+      <div class="stack">${slaPanel(o)}${canMoney() ? financePanel(o) : ''}${workPanel(o)}${panel('Szczegóły zlecenia', `<div class="panel-body details-list"><div>${icon('clients', 19)}<div><small>Klient i obiekt</small><b>${staff() ? esc(client.name) : actionLink(esc(client.name), 'client', client.id)}</b><span>${esc(site.name)}</span></div></div><div>${icon('pin', 19)}<div><small>Adres</small><span>${esc(site.address)}</span></div></div><div>${icon('calendar', 19)}<div><small>Termin</small><b>${longDate(o.date)}, ${esc(o.start)}</b></div></div><div>${icon('team', 19)}<div><small>Wykonawca</small><b>${esc(assignee?.name ?? 'Bez przydziału')}</b></div></div>${o.equipmentId ? (() => { const eq = state.equipment.find((e) => e.id === o.equipmentId); return eq ? `<div>${icon('equipment', 19)}<div><small>Urządzenie</small><b>${esc(eq.name)}</b><span>${esc(eq.model)} · ${esc(eq.serial)}</span></div></div>` : ''; })() : ''}<div>${icon('clock', 19)}<div><small>Planowany czas</small><b>${nf(o.duration, 2)} h</b></div></div><div class="contact-actions"><a class="btn" target="_blank" rel="noopener" href="${map(site.address)}">${icon('pin', 17)}Otwórz mapę</a>${o.phone ? `<a class="btn" href="${tel(o.phone)}">${icon('phone', 17)}${esc(o.phone)}</a>` : ''}</div></div>`)}
       ${panel('Historia zmian', `<ol class="timeline">${[...o.history].reverse().map((entry) => `<li><b>${esc(entry.label)}</b><small>${esc(entry.by)} · ${stamp(entry.at)}</small>${entry.detail ? `<p>${esc(entry.detail)}</p>` : ''}</li>`).join('')}</ol>`)}</div></div>`;
   }
 
@@ -980,7 +981,7 @@
     dialog(order ? 'Edytuj zlecenie' : 'Nowe zlecenie', `
       ${field('Nazwa zlecenia', input('title', order?.title, 'text', 'required maxlength="100" placeholder="np. Montaż klimatyzacji"'))}
       <div class="form-grid">${field('Klient', select('clientId','Klient',state.clients.map((item) => option(item.id,item.name,c.id)).join(''),true))}${field('Obiekt', select('siteId','Obiekt',c.sites.map((s) => option(s.id,`${s.name} — ${s.address}`,order?.siteId)).join(''),true))}</div>
-      <div class="form-grid three">${field('Typ zlecenia', select('type','Typ zlecenia',opts(types,order?.type),true))}${field('Priorytet', select('priority','Priorytet',opts(priorities,order?.priority ?? 'normal'),true))}${field('Telefon kontaktowy', input('phone', order?.phone ?? c.phone,'tel','required maxlength="40"'))}</div>
+      <div class="form-grid three">${field('Typ zlecenia', select('type','Typ zlecenia',opts(types,order?.type),true))}${field('Priorytet', select('priority','Priorytet',opts(priorities,order?.priority ?? 'normal'),true))}${field('Telefon kontaktowy', input('phone', order?.phone ?? c.phone,'tel','maxlength="40"'))}</div>
       <div class="form-grid">${field('Urządzenie (opcjonalnie)', select('equipmentId','Urządzenie', equipmentOptions(c.id, order?.equipmentId ?? presetEquipment)))}${field('Planowany czas (h)', input('duration', order?.duration ?? state.settings.durations[order?.type ?? 'installation'], 'number', 'min="0.25" max="24" step="0.25" required'))}</div>
       <div class="form-grid time-fields">${field('Data',input('date',order?.date ?? presetDate ?? today(),'date','required'))}${field('Godzina',input('start',order?.start ?? '09:00','time','required'))}${field('Wykonawca',select('assignment','Wykonawca',assignOptions(order?.assignment ?? presetAssign)))}</div>
       ${field('Opis prac',area('description',order?.description,'required maxlength="4000"'))}${field('Zdjęcia zlecenia',file('photos'))}`,
@@ -994,13 +995,79 @@
 
   const equipmentOptions = (clientId, active = '') => option('', 'Brak', active) + state.equipment.filter((e) => e.clientId === clientId).map((e) => option(e.id, `${e.name} — ${e.model}`, active)).join('');
 
+  // Postal code → towns. Static files on our site (source: GeoNames, CC BY 4.0), loaded per two first digits.
+  const zipFiles = {};
+  const zipBase = window.OSTAV_KODY_URL ?? `${SITE}/kody/`;
+  async function townsFor(zip) {
+    const part = zip.slice(0, 2);
+    zipFiles[part] ??= fetch(`${zipBase}${part}.json`, { signal: AbortSignal.timeout?.(8000) }).then((r) => (r.ok ? r.json() : r.status === 404 ? {} : Promise.reject(new Error('kody')))).catch((e) => { delete zipFiles[part]; throw e; });
+    return (await zipFiles[part])[zip] ?? [];
+  }
+  function addressFields(site) {
+    const old = site && !site.city ? /^(?:(.*?),\s*)?(\d{2}-\d{3})?\s*([^,\d]+)$/.exec(site.address ?? '') : null;
+    const v = site?.city ? site : { street: old?.[1] ?? '', zip: old?.[2] ?? '', city: old?.[3]?.trim() ?? '' };
+    return `<div class="address-fields" data-address>
+      <div class="form-grid zip-grid">${field('Kod pocztowy', input('zip', v.zip ?? '', 'text', 'inputmode="numeric" maxlength="6" placeholder="00-000" autocomplete="off"'))}${field('Miejscowość', input('city', v.city ?? '', 'text', 'required maxlength="100" autocomplete="off" aria-controls="town-list"'))}</div>
+      <p class="muted small" id="town-note" role="status">Wpisz kod, a podpowiemy miejscowość.</p><div class="town-list" id="town-list" hidden></div>
+      ${field('Ulica i numer', input('street', v.street ?? '', 'text', 'maxlength="140" placeholder="np. Wrocławska 12/3" autocomplete="off"'))}
+      <input type="hidden" name="lat" value="${esc(site?.lat ?? '')}"><input type="hidden" name="lng" value="${esc(site?.lng ?? '')}"></div>`;
+  }
+  let towns = [];
+  const plain = (text) => String(text).toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('ł', 'l');
+  function showTowns(form, filter) {
+    const list = form.querySelector('#town-list'), q = plain(filter ?? '').trim();
+    const found = towns.map((t, i) => [t, i]).filter(([t]) => plain(t[0]).split(/[\s-]/).some((w) => w.startsWith(q)) || plain(t[0]).startsWith(q));
+    list.innerHTML = found.map(([t, i]) => `<button type="button" data-act="pick-town" data-i="${i}"><b>${esc(t[0])}</b>${t[1] ? `<small>gm. ${esc(t[1])}</small>` : ''}</button>`).join('');
+    list.hidden = !found.length;
+  }
+  function pickTown(form, town) {
+    form.elements.city.value = town[0]; form.elements.lat.value = town[2]; form.elements.lng.value = town[3];
+    form.querySelector('#town-list').hidden = true;
+    form.querySelector('#town-note').textContent = `${form.elements.zip.value} ${town[0]}${town[1] ? `, gm. ${town[1]}` : ''}`;
+  }
+  async function zipTyped(form) {
+    const el = form.elements.zip, digits = el.value.replace(/\D/g, '').slice(0, 5);
+    el.value = digits.length > 2 ? `${digits.slice(0, 2)}-${digits.slice(2)}` : digits;
+    const zip = el.value, note = form.querySelector('#town-note');
+    towns = []; form.querySelector('#town-list').hidden = true; form.elements.lat.value = form.elements.lng.value = '';
+    if (digits.length < 5) { note.textContent = 'Wpisz kod, a podpowiemy miejscowość.'; return; }
+    note.textContent = 'Szukam miejscowości…';
+    let found;
+    try { found = await townsFor(zip); } catch { if (el.value === zip) note.textContent = 'Brak podpowiedzi (sprawdź internet). Wpisz miejscowość ręcznie.'; return; }
+    if (el.value !== zip || !el.isConnected) return;
+    towns = found;
+    if (!found.length) { note.textContent = 'Nie znamy tego kodu. Sprawdź go lub wpisz miejscowość ręcznie.'; return; }
+    if (found.length === 1) { pickTown(form, found[0]); form.elements.street.focus(); return; }
+    form.elements.city.value = '';
+    note.textContent = `Wybierz miejscowość (${found.length}) lub zacznij pisać jej nazwę:`;
+    showTowns(form); form.elements.city.focus();
+  }
+  function cityTyped(form) {
+    form.elements.lat.value = form.elements.lng.value = '';
+    if (!towns.length) return;
+    showTowns(form, form.elements.city.value);
+    const exact = towns.filter((t) => plain(t[0]) === plain(form.elements.city.value.trim()));
+    if (exact.length === 1) { form.elements.lat.value = exact[0][2]; form.elements.lng.value = exact[0][3]; }
+  }
+
   function clientForm(client) {
-    dialog(client ? 'Dodaj obiekt' : 'Nowy klient', `${client ? '' : `${field('Nazwa firmy lub imię i nazwisko', input('name', '', 'text','required maxlength="100"'))}<div class="form-grid">${field('Telefon',input('phone','','tel','required maxlength="40"'))}${field('E-mail',input('email','','email','required maxlength="150"'))}</div>`}
-      ${field('Nazwa obiektu',input('location','','text','required maxlength="100"'))}${field('Adres obiektu',input('address','','text','required maxlength="200" placeholder="Ulica, numer, miasto"'))}`,
-      submitButton(client ? 'Dodaj obiekt' : 'Utwórz klienta'), async (data) => {
-        state = await repository.write((db) => actions.saveClient(db, Object.fromEntries(data), client?.id));
+    towns = [];
+    dialog(client ? 'Dane klienta' : 'Nowy klient', `${field('Nazwa firmy lub imię i nazwisko', input('name', client?.name ?? '', 'text','required maxlength="100"'))}
+      <div class="form-grid">${field('Telefon (opcjonalnie)',input('phone',client?.phone ?? '','tel','maxlength="40"'))}${field('E-mail (opcjonalnie)',input('email',client?.email ?? '','email','maxlength="150"'))}</div>
+      ${client ? '' : `${addressFields()}${field('Nazwa obiektu (opcjonalnie)',input('location','','text','maxlength="100" placeholder="np. Biuro, Dom, Magazyn"'))}`}`,
+      submitButton(client ? 'Zapisz' : 'Utwórz klienta'), async (data) => {
+        state = await repository.write((db) => actions.saveClient(db, Object.fromEntries(data), client?.id, actor()));
         location.hash = routeLink('client', client?.id ?? state.clients.at(-1).id);
-        notify(client ? 'Dodano obiekt.' : 'Utworzono klienta.');
+        notify(client ? 'Zapisano dane klienta.' : 'Utworzono klienta.');
+      });
+  }
+  function siteForm(client, site) {
+    towns = [];
+    dialog(site ? 'Popraw obiekt' : 'Dodaj obiekt', `${addressFields(site)}${field('Nazwa obiektu (opcjonalnie)',input('location',site?.name ?? '','text','maxlength="100" placeholder="np. Biuro, Dom, Magazyn"'))}`,
+      submitButton(site ? 'Zapisz' : 'Dodaj obiekt'), async (data) => {
+        state = await repository.write((db) => actions.saveSite(db, Object.fromEntries(data), client.id, site?.id, actor()));
+        location.hash = routeLink('client', client.id);
+        notify(site ? 'Zapisano obiekt.' : 'Dodano obiekt.');
       });
   }
 
@@ -1109,7 +1176,10 @@
       document.querySelector(`[data-offset="${el.dataset.offset}"]`)?.focus();
     },
     'new-client'() { if (canManage()) clientForm(); },
-    'new-site'(el) { if (canManage()) clientForm(state.clients.find((c) => c.id === el.dataset.key)); },
+    'new-site'(el) { const c = state.clients.find((x) => x.id === el.dataset.key); if (c && canManage()) siteForm(c); },
+    'edit-site'(el) { const c = state.clients.find((x) => x.id === el.dataset.key), s = c?.sites.find((x) => x.id === el.dataset.site); if (s && canManage()) siteForm(c, s); },
+    'edit-client'(el) { const c = state.clients.find((x) => x.id === el.dataset.key); if (c && canManage()) clientForm(c); },
+    'pick-town'(el) { const form = el.closest('form'); pickTown(form, towns[Number(el.dataset.i)]); form.elements.street.focus(); },
     'new-order'(el) { if (canManage()) { if (modal.open) modal.close(); orderForm(null, el.dataset.client, el.dataset.assign, el.dataset.date, el.dataset.equipment); } },
     async 'plan-maintenance'() {
       let created = 0;
@@ -1250,6 +1320,8 @@
     }
   });
   document.addEventListener('input', (event) => {
+    if (event.target.name === 'zip' && event.target.closest('[data-address]')) { zipTyped(event.target.form); return; }
+    if (event.target.name === 'city' && event.target.closest('[data-address]')) { cityTyped(event.target.form); return; }
     if (event.target.form?.id !== 'filters') return;
     filters = Object.fromEntries(new FormData(event.target.form));
     document.querySelector('#order-results').innerHTML = orderResults();
