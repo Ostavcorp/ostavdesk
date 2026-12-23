@@ -1,5 +1,7 @@
 {
   "notes": [
-    "Przycisk „Pokaż hasło” przy logowaniu i zmianie hasła."
+    "Nowy raport na telefonie: na całym ekranie, z dużymi polami etapów.",
+    "Podpis klienta: przycisk „Klient podpisuje” i podpis na całym ekranie.",
+    "Pracownik może poprawić raport, dopóki nie został zaakceptowany."
   ]
 }

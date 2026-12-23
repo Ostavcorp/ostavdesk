@@ -395,8 +395,8 @@
     },
     saveReport(state, id, fields, photos, submit, personId, by) {
       const order = orderFor(state, id);
-      if (!assignedTo(state, order, personId) || !['active', 'returned'].includes(order.status)) fail('Raportu nie można teraz edytować.');
-      const previous = order.report;
+      if (!assignedTo(state, order, personId) || !['active', 'returned', 'review'].includes(order.status)) fail('Raportu nie można teraz edytować.');
+      const previous = order.report, correction = order.status === 'review';
       const materials = (fields.materials ?? []).filter((m) => m.itemId && Number(m.qty) > 0).map((m) => {
         if (!state.items.some((i) => i.id === m.itemId)) fail('Wybierz materiał z listy.');
         return { itemId: m.itemId, qty: num(m.qty, 'ilość materiału', 0.01, 10000) };
@@ -406,12 +406,15 @@
         hours: num(fields.hours || 0, 'czas pracy', 0, 48), km: num(fields.km || 0, 'kilometry', 0, 2000), materials,
         before: [...(previous?.before ?? []), ...photos.before], after: [...(previous?.after ?? []), ...photos.after],
         decision: previous?.decision ?? '', submittedAt: previous?.submittedAt ?? null,
-        signature: fields.signature?.image ? { name: clean(fields.signature.name), image: String(fields.signature.image), at: time() } : (previous?.signature ?? null),
+        signature: fields.signature?.image ? { name: clean(fields.signature.name), image: String(fields.signature.image), at: time() } : fields.noSignature ? null : (previous?.signature ?? null),
       };
       if (report.signature?.image && !report.signature.image.startsWith('data:image/png;base64,')) fail('Nieprawidłowy podpis.');
+      submit ||= correction;
       if (submit && !report.work && !report.before.length && !report.after.length) fail('Dodaj zdjęcie albo opis prac.');
       if (submit && !report.hours) fail('Podaj czas pracy na miejscu.');
-      if (submit) {
+      if (correction) {
+        history(order, 'Poprawiono raport przed weryfikacją', by);
+      } else if (submit) {
         report.submittedAt = time();
         report.decision = '';
         order.status = 'review';

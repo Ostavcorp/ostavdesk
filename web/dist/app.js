@@ -369,7 +369,7 @@
       ${o.photos.length ? `<h3>Inne zdjęcia ze zlecenia</h3>${gallery(o.photos)}` : ''}
       <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p>
       ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
-      <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
+      <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="step-off">—</span>'}<span class="${report.checks.includes(check) ? '' : 'muted'}">${esc(check)}</span></li>`).join('')}</ul>
       ${withSignature ? `<h3>Podpis klienta</h3>${signatureBox(report)}` : ''}
       ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`;
   }
@@ -378,6 +378,7 @@
     if (!o?.report) return empty('To zlecenie nie ma jeszcze raportu.', 'reports');
     const r = o.report, key = `data-key="${esc(id)}"`, site = siteFor(state, o), tools = [];
     if (canReview() && o.status === 'review') tools.push(button('Zwróć do poprawy', 'return-report', 'note', '', key), button('Zaakceptuj raport', 'approve-report', 'check', 'primary', key));
+    if (staff() && o.status === 'review') tools.push(button('Popraw raport', 'edit-report', 'edit', 'primary', key));
     if (staff() && ['active', 'returned'].includes(o.status)) tools.push(button('Uzupełnij raport', 'edit-report', 'reports', 'primary', key));
     if (r.submittedAt) tools.push(`<a class="btn" href="${routeLink('protocol', o.id)}">${icon('print', 17)}<span>Protokół odbioru</span></a>`);
     tools.push(`<a class="btn" href="${routeLink('order', o.id)}">${icon('orders', 17)}<span>Otwórz zlecenie</span></a>`);
@@ -400,6 +401,7 @@
     if (canManage() && ['new','assigned','moved'].includes(o.status)) controls.push(button('Przełóż', 'move-order', 'calendar', '', key));
     if (staff() && ['assigned','moved'].includes(o.status) && !o.log?.some((l) => l.state === 'travel')) controls.push(button('W drodze', 'travel', 'truck', '', key));
     if (staff() && ['assigned','moved'].includes(o.status)) controls.push(button('Na miejscu — rozpocznij', 'begin', 'play', 'primary', key));
+    if (staff() && o.status === 'review') controls.push(button('Popraw raport', 'edit-report', 'edit', '', key));
     if (staff() && ['active','returned'].includes(o.status)) controls.push(button(o.report ? 'Uzupełnij raport' : 'Wypełnij raport', 'edit-report', 'reports', 'primary', key));
     if (canReview() && o.status === 'review') controls.push(button('Zwróć do poprawy','return-report','note','',key), button('Zaakceptuj raport','approve-report','check','primary',key));
     if (o.report?.submittedAt) controls.push(`<a class="btn" href="${routeLink('protocol', o.id)}">${icon('print', 17)}<span>Protokół odbioru</span></a>`);
@@ -1224,24 +1226,28 @@
 
   function reportForm(order) {
     const report = order.report;
-    dialog('Raport z wykonania', `${report?.decision ? `<div class="callout rose">${icon('alert',19)}<div><b>Powód zwrotu</b><p>${esc(report.decision)}</p></div></div>` : ''}
-      <div class="form-grid">${photoField(`Zdjęcia przed pracą${report?.before.length ? ` · zapisane: ${report.before.length}` : ''}`,'before')}${photoField(`Zdjęcia po pracy${report?.after.length ? ` · zapisane: ${report.after.length}` : ''}`,'after')}</div>
+    const sent = order.status === 'review';
+    sign = report?.signature ? { name: report.signature.name, image: report.signature.image, saved: true } : null;
+    const saved = (list) => list?.length ? ` · zapisane: ${list.length}` : '';
+    const more = Boolean(report && (report.notes || report.km || report.materials?.length));
+    dialog(sent ? 'Popraw raport' : 'Raport z wykonania', `${report?.decision ? `<div class="callout rose">${icon('alert',19)}<div><b>Powód zwrotu</b><p>${esc(report.decision)}</p></div></div>` : ''}
+      <div class="form-grid">${photoField(`Zdjęcia przed pracą${saved(report?.before)}`,'before')}${photoField(`Zdjęcia po pracy${saved(report?.after)}`,'after')}</div>
+      <fieldset class="steps"><legend>Etapy prac — zaznacz wykonane</legend>${checklists[order.type].map((check) => `<label class="checkbox"><input name="checks" type="checkbox" value="${esc(check)}" ${report?.checks.includes(check) ? 'checked' : ''}><span>${esc(check)}</span></label>`).join('')}</fieldset>
+      <fieldset class="signature"><legend>Podpis klienta (opcjonalnie)</legend><div id="sign-box">${signPreview()}</div></fieldset>
       ${field('Opis wykonanych prac (opcjonalnie)', area('work', report?.work, 'maxlength="5000"'))}
-      <fieldset><legend>Etapy prac</legend>${checklists[order.type].map((check) => `<label class="checkbox"><input name="checks" type="checkbox" value="${esc(check)}" ${report?.checks.includes(check) ? 'checked' : ''}>${esc(check)}</label>`).join('')}</fieldset>
-      ${field('Uwagi i wykryte problemy', area('notes', report?.notes, 'maxlength="3000"'))}
-      <div class="form-grid">${field('Czas pracy na miejscu (h)', input('hours', report?.hours ?? suggestedHours(order), 'number', 'min="0" max="48" step="0.25" required'))}${field('Dojazd (km)', input('km', report?.km ?? '', 'number', 'min="0" max="2000" step="1" placeholder="np. 18"'))}</div>
-      <fieldset><legend>Zużyte materiały <small>z magazynu: ${esc(stockName(stockKey(order)))}</small></legend>${[0, 1, 2, 3].map((i) => { const m = report?.materials?.[i]; return `<div class="material-row">${select(`mat_${i}`, 'Materiał', option('', '— wybierz —', m?.itemId ?? '') + state.items.map((it) => option(it.id, `${it.name} (${it.unit}) · na stanie ${nf(state.stock[stockKey(order)]?.[it.id] ?? 0, 2)}`, m?.itemId ?? '')).join(''))}${input(`qty_${i}`, m?.qty ?? '', 'number', 'min="0" step="0.1" placeholder="Ilość" aria-label="Ilość"')}</div>`; }).join('')}</fieldset>
-      <fieldset class="signature"><legend>Podpis klienta (opcjonalnie)</legend>${report?.signature ? `<p class="muted">Podpis jest już zapisany${report.signature.name ? `: ${esc(report.signature.name)}` : ''}. Narysuj nowy, aby go zastąpić.</p>` : ''}
-      <canvas id="signature-pad" width="600" height="190" aria-label="Pole podpisu klienta"></canvas><div class="signature-tools">${input('signer', report?.signature?.name ?? '', 'text', 'maxlength="100" placeholder="Imię i nazwisko (opcjonalnie)" aria-label="Imię i nazwisko podpisującego"')}${button('Wyczyść', 'clear-signature', 'x')}</div></fieldset>`,
-      `${submitButton('Zapisz szkic', '', 'draft')}${submitButton('Wyślij do weryfikacji', 'primary', 'send')}`, async (data, command) => {
-        const pad = document.querySelector('#signature-pad');
-        const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks'), hours: data.get('hours'), km: data.get('km'), materials: [0, 1, 2, 3].map((i) => ({ itemId: data.get(`mat_${i}`), qty: data.get(`qty_${i}`) })), signature: pad?.dataset.signed ? { name: data.get('signer'), image: pad.toDataURL('image/png') } : null };
+      <details class="report-more" ${more ? 'open' : ''}><summary>Czas pracy, dojazd, materiały, uwagi</summary>
+      <div class="form-grid">${field('Czas pracy na miejscu (h)', input('hours', report?.hours ?? suggestedHours(order), 'number', 'min="0" max="48" step="0.25" inputmode="decimal"'))}${field('Dojazd (km)', input('km', report?.km ?? '', 'number', 'min="0" max="2000" step="1" inputmode="numeric" placeholder="np. 18"'))}</div>
+      <fieldset><legend>Zużyte materiały <small>z magazynu: ${esc(stockName(stockKey(order)))}</small></legend>${state.items.length ? [0, 1, 2, 3].map((i) => { const m = report?.materials?.[i]; return `<div class="material-row">${select(`mat_${i}`, 'Materiał', option('', '— wybierz —', m?.itemId ?? '') + state.items.map((it) => option(it.id, `${it.name} (${it.unit}) · na stanie ${nf(state.stock[stockKey(order)]?.[it.id] ?? 0, 2)}`, m?.itemId ?? '')).join(''))}${input(`qty_${i}`, m?.qty ?? '', 'number', 'min="0" step="0.1" placeholder="Ilość" aria-label="Ilość"')}</div>`; }).join('') : '<p class="muted">Magazyn jest pusty.</p>'}</fieldset>
+      ${field('Uwagi i wykryte problemy', area('notes', report?.notes, 'maxlength="3000"'))}</details>`,
+      sent ? submitButton('Zapisz zmiany', 'primary', 'send') : `${submitButton('Zapisz szkic', '', 'draft')}${submitButton('Wyślij raport', 'primary', 'send')}`, async (data, command) => {
+        const fields = { work: data.get('work'), notes: data.get('notes'), checks: data.getAll('checks'), hours: data.get('hours'), km: data.get('km'), materials: [0, 1, 2, 3].map((i) => ({ itemId: data.get(`mat_${i}`), qty: data.get(`qty_${i}`) })), signature: sign && !sign.saved ? { name: sign.name, image: sign.image } : null, noSignature: !sign };
         const send = command === 'send';
         const [before, after] = await Promise.all(['before','after'].map((name) => readPhotos(name)));
         state = await repository.write((db) => actions.saveReport(db, order.id, fields, { before, after }, send, employee, actor()));
-        notify(send ? 'Wysłano raport do weryfikacji.' : 'Zapisano szkic raportu.');
+        notify(sent ? 'Zapisano zmiany w raporcie.' : send ? 'Wysłano raport do weryfikacji.' : 'Zapisano szkic raportu.');
       }, true);
-    setupSignature();
+    modal.classList.add('report-form');
+    modal.querySelector('form').addEventListener('invalid', (e) => { const d = e.target.closest('details'); if (d) d.open = true; }, true);
   }
 
   function suggestedHours(order) {
@@ -1252,18 +1258,42 @@
   }
   const stockName = (key) => key === 'main' ? 'Magazyn główny' : state.teams.find((t) => t.id === key)?.name ?? key;
 
-  function setupSignature() {
-    const pad = document.querySelector('#signature-pad');
-    if (!pad) return;
+  // ---------- Client signature: full-screen pad ----------
+  let sign = null;
+  const signPreview = () => sign
+    ? `<div class="sign-done"><img src="${esc(sign.image)}" alt="Podpis klienta"><span>${icon('check', 16)} ${esc(sign.name || 'Podpisano')}</span><div class="photo-buttons">${button('Zmień podpis', 'sign-open', 'edit')}${button('Usuń', 'sign-remove', 'x')}</div></div>`
+    : button('Klient podpisuje', 'sign-open', 'edit', 'wide sign-start');
+  const drawSign = () => { const box = document.querySelector('#sign-box'); if (box) box.innerHTML = signPreview(); };
+  const closeSign = () => document.querySelector('dialog.sign-pad')?.remove();
+  function openSign() {
+    closeSign();
+    const box = document.createElement('dialog');
+    box.className = 'sign-pad'; box.setAttribute('aria-label', 'Podpis klienta');
+    box.innerHTML = `<div class="sign-head"><b>Podpis klienta</b><button type="button" class="icon-btn" data-act="sign-cancel" aria-label="Zamknij">${icon('x')}</button></div><div class="sign-area"><canvas aria-label="Pole podpisu"></canvas><span class="sign-hint">Podpisz tutaj palcem</span></div><div class="sign-foot"><input type="text" maxlength="100" placeholder="Imię i nazwisko (opcjonalnie)" aria-label="Imię i nazwisko podpisującego" value="${esc(sign?.name ?? '')}">${button('Wyczyść', 'sign-clear', 'refresh')}${button('Gotowe', 'sign-save', 'check', 'primary')}</div>`;
+    document.body.append(box);
+    box.showModal();
+    const pad = box.querySelector('canvas'), r = pad.parentElement.getBoundingClientRect(), k = Math.min(2, window.devicePixelRatio || 1);
+    pad.width = Math.round(r.width * k); pad.height = Math.round(r.height * k);
     const ctx = pad.getContext('2d');
-    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0c1f2b';
+    ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0c1f2b';
+    const area = box.ink = { x1: Infinity, y1: Infinity, x2: 0, y2: 0 };
     let drawing = false;
-    const point = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; };
-    pad.addEventListener('pointerdown', (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e)); e.preventDefault(); });
+    const point = (e) => { const q = pad.getBoundingClientRect(); const x = (e.clientX - q.left) * pad.width / q.width, y = (e.clientY - q.top) * pad.height / q.height; area.x1 = Math.min(area.x1, x); area.y1 = Math.min(area.y1, y); area.x2 = Math.max(area.x2, x); area.y2 = Math.max(area.y2, y); return [x, y]; };
+    pad.addEventListener('pointerdown', (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...point(e)); box.classList.add('has-ink'); e.preventDefault(); });
     pad.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...point(e)); ctx.stroke(); pad.dataset.signed = '1'; e.preventDefault(); });
     const stop = () => { drawing = false; };
-    pad.addEventListener('pointerup', stop);
-    pad.addEventListener('pointercancel', stop);
+    pad.addEventListener('pointerup', stop); pad.addEventListener('pointercancel', stop);
+  }
+  function saveSign() {
+    const box = document.querySelector('dialog.sign-pad'), pad = box.querySelector('canvas');
+    if (!pad.dataset.signed) { notify('Najpierw podpisz w białym polu.'); return; }
+    // keep only the signed part, on a small canvas, so the order stays light
+    const m = 24, a = box.ink, x = Math.max(0, a.x1 - m), y = Math.max(0, a.y1 - m), w = Math.min(pad.width, a.x2 + m) - x, h = Math.min(pad.height, a.y2 + m) - y;
+    const scale = Math.min(1, 600 / w, 260 / h), out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(w * scale)); out.height = Math.max(1, Math.round(h * scale));
+    out.getContext('2d').drawImage(pad, x, y, w, h, 0, 0, out.width, out.height);
+    sign = { name: box.querySelector('input').value.trim(), image: out.toDataURL('image/png') };
+    closeSign(); drawSign();
   }
 
   async function readPhotos(name) {
@@ -1388,7 +1418,7 @@
       try { state = await repository.write((db) => actions.travel(db, order.id, employee, actor())); render(); notify('Zapisano wyjazd do klienta.'); }
       catch (error) { notify(error.message); el.disabled = false; }
     },
-    'edit-report'(el, order) { if (staff() && order) reportForm(order); },
+    'edit-report'(el, order) { if (staff() && order && ['active', 'returned', 'review'].includes(order.status)) reportForm(order); },
     'approve-report'(el, order) { if (canReview() && order) verifyForm(order, true); },
     'return-report'(el, order) { if (canReview() && order) verifyForm(order, false); },
     comment(el, order) {
@@ -1408,7 +1438,11 @@
     'board-day'(el) { const off = Number(el.dataset.offset); boardDay = off ? shift(boardDay, off) : today(); render(); },
     'board-week'(el) { const off = Number(el.dataset.offset); boardStart = off ? shift(boardStart, off) : monday(today()); render(); },
     print() { printPage(); },
-    'clear-signature'() { const pad = document.querySelector('#signature-pad'); if (pad) { pad.getContext('2d').clearRect(0, 0, pad.width, pad.height); delete pad.dataset.signed; } },
+    'sign-open'() { openSign(); },
+    'sign-cancel'() { closeSign(); },
+    'sign-clear'() { openSign(); },
+    'sign-save'() { saveSign(); },
+    'sign-remove'() { sign = null; drawSign(); },
     scan() { openScanner(); },
     auth(el) { authScreen(el.dataset.mode); },
     'login-who'(el) { authScreen('login', { who: el.dataset.who }); },
@@ -1563,6 +1597,7 @@
   });
   window.addEventListener('hashchange', () => {
     closeCamera();
+    closeSign();
     const login = loginHash();
     if (login) { if (!cloud()) { modePref.set(''); state = null; authScreen('login', { who: login }); } else history.replaceState(null, '', '#dashboard'); return; }
     const inv = location.hash.match(/^#invite\/(\w+)/);
