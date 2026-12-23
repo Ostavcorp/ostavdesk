@@ -126,11 +126,16 @@
       travel: { qty: km, cost: round2(km * settings.kmCost), sale: round2(km * settings.kmRate * (1 - discount)) },
       materials: { cost: round2(materials.reduce((s, m) => s + m.cost, 0)), sale: round2(materials.reduce((s, m) => s + m.sale, 0)), list: materials },
     };
+    // Price of the job: 'none' (not set, stays out of every total), 'fixed' (typed in the order) or 'auto' (from rates).
+    const pricing = order.pricing ?? ctx.defaultPricing ?? 'auto';
+    const base = { pricing, priced: pricing !== 'none', hours, people, km, rate, discount, lines };
+    if (pricing === 'none') return { ...base, cost: 0, net: 0, vat: 0, gross: 0, margin: 0, marginPct: 0 };
     const cost = round2(lines.labour.cost + lines.travel.cost + lines.materials.cost);
-    const net = round2(lines.labour.sale + lines.travel.sale + lines.materials.sale);
-    const vat = round2(net * settings.vat / 100);
+    const typed = Number(order.price ?? 0), gross = pricing === 'fixed' && order.priceKind === 'gross';
+    const net = pricing === 'fixed' ? round2(gross ? typed / (1 + settings.vat / 100) : typed) : round2(lines.labour.sale + lines.travel.sale + lines.materials.sale);
+    const vat = gross ? round2(typed - net) : round2(net * settings.vat / 100);
     const margin = round2(net - cost);
-    return { hours, people, km, rate, discount, lines, cost, net, vat, gross: round2(net + vat), margin, marginPct: net ? round2(margin / net * 100) : 0 };
+    return { ...base, cost, net, vat, gross: gross ? round2(typed) : round2(net + vat), margin, marginPct: net ? round2(margin / net * 100) : 0 };
   }
 
   // ---- KPIs ------------------------------------------------------------------
@@ -142,6 +147,7 @@
     const money = done.map((o) => costing(o, { ...ctx, contract: ctx.contractFor(o), crewSize: ctx.crewSizeFor(o) }));
     const pct = (n, d) => d ? round2(n / d * 100) : 0;
     const sum = (list, key) => round2(list.reduce((s, x) => s + x[key], 0));
+    const priced = money.filter((m) => m.priced).length;
     const net = sum(money, 'net'), margin = sum(money, 'margin');
     return {
       created: created.length,
@@ -151,7 +157,7 @@
       avgReactionH: slas.length ? round2(slas.reduce((s, x) => s + x.reaction.minutes, 0) / slas.length / 60) : 0,
       firstTimeFix: pct(done.filter((o) => !o.wasReturned).length, done.length),
       returns: pct(done.filter((o) => o.wasReturned).length, done.length),
-      net, margin, marginPct: pct(margin, net), avgTicket: done.length ? round2(net / done.length) : 0,
+      net, margin, marginPct: pct(margin, net), avgTicket: priced ? round2(net / priced) : 0,
     };
   }
   /** Share of crew working time that is planned: planned hours / (workdays × working-day length). */

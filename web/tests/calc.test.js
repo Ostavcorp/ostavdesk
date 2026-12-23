@@ -29,6 +29,12 @@ assert.equal(c.lines.travel.sale, 39.6);       // 20 × 2.2 × 0.9
 assert.equal(c.lines.materials.cost, 90);
 assert.equal(c.lines.materials.sale, 165);
 assert.equal(c.cost, 632); assert.equal(c.net, 1284.6); assert.equal(c.vat, 295.46); assert.equal(c.gross, 1580.06);
+// price modes
+const job = { duration: 2, report: { hours: 2, km: 0, materials: [] } }, px = { settings, items };
+const none = C.costing({ ...job, pricing: 'none' }, px); assert.equal(none.priced, false); assert.equal(none.net + none.gross + none.margin, 0);
+const fixed = C.costing({ ...job, pricing: 'fixed', price: 1000 }, px); assert.equal(fixed.net, 1000); assert.equal(fixed.vat, 230); assert.equal(fixed.gross, 1230); assert.equal(fixed.margin, 870);
+const gross = C.costing({ ...job, pricing: 'fixed', price: 999.99, priceKind: 'gross' }, px); assert.equal(gross.gross, 999.99); assert.equal(C.round2(gross.net + gross.vat), 999.99);
+assert.equal(C.costing(job, { ...px, defaultPricing: 'none' }).priced, false);
 assert.equal(c.margin, 652.6); assert.equal(c.marginPct, 50.8);
 // SLA: created Mon 14 Dec 09:00 local, normal (react 8h), assigned same day 13:00 -> met; premium halves
 const o = { createdAt: '2026-12-14T08:00:00Z', assignedAt: '2026-12-14T12:00:00Z', priority: 'normal' };

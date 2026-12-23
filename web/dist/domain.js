@@ -125,7 +125,7 @@
       const order = {
         id: `o${number}`, number, title, clientId: client.id, siteId: client.sites[0].id,
         phone: client.phone, type, status, date: shift(date, days), start, assignment, description,
-        priority, duration: DEFAULT_SETTINGS.durations[type], equipmentId, createdAt, assignedAt, completedAt: null, approvedAt: null, wasReturned: status === 'returned',
+        priority, pricing: 'auto', duration: DEFAULT_SETTINGS.durations[type], equipmentId, createdAt, assignedAt, completedAt: null, approvedAt: null, wasReturned: status === 'returned',
         log: [], photos: [], comments: [], history: [{ label: 'Utworzono zlecenie', by: 'Biuro', at: createdAt }], report: null,
       };
       if (assignment) order.history.push({ label: 'Przydzielono wykonawcę', by: 'Biuro', at: assignedAt });
@@ -177,7 +177,7 @@
           past.push({
             id: `h${number}`, number: number++, title: pick(titles[type]), clientId: client.id, siteId: client.sites[0].id, phone: client.phone,
             type, status: 'closed', date: day, start, assignment: `team:${team.id}`, description: 'Zlecenie archiwalne (dane demonstracyjne).',
-            priority, duration, equipmentId: '', createdAt, assignedAt, completedAt, approvedAt: completedAt, wasReturned, log: [], photos: [], comments: [],
+            priority, pricing: 'auto', duration, equipmentId: '', createdAt, assignedAt, completedAt, approvedAt: completedAt, wasReturned, log: [], photos: [], comments: [],
             history: [{ label: 'Utworzono zlecenie', by: 'Biuro', at: createdAt }, { label: 'Zaakceptowano raport i zakończono zlecenie', by: 'Kierownik', at: completedAt }],
             report: { work: 'Prace wykonane zgodnie z zakresem.', checks: checklists[type], notes: '', hours, km: 6 + Math.floor(rand() * 40), materials, before: [], after: [], submittedAt: completedAt, decision: '' },
           });
@@ -317,6 +317,17 @@
       for (const t of Object.keys(types)) s.durations[t] = num(fields[`dur_${t}`], `czas (${types[t]})`, 0.25, 24);
       audit(state, by, 'Zmieniono ustawienia firmy');
     },
+    priceFields(fields) {
+      const pricing = ['fixed', 'auto'].includes(fields.pricing) ? fields.pricing : 'none';
+      if (pricing !== 'fixed') return { pricing, price: null, priceKind: 'net' };
+      if (!String(fields.price ?? '').trim()) fail('Wpisz kwotę albo wybierz „Bez ceny”.');
+      return { pricing, price: num(fields.price, 'cena', 0, 1e7), priceKind: fields.priceKind === 'gross' ? 'gross' : 'net' };
+    },
+    setPrice(state, id, fields, by) {
+      const order = orderFor(state, id);
+      Object.assign(order, actions.priceFields(fields));
+      history(order, order.pricing === 'none' ? 'Usunięto cenę' : 'Zmieniono cenę', by);
+    },
     saveOrder(state, fields, id, by, photos = []) {
       const title = clean(fields.title), description = clean(fields.description), phone = clean(fields.phone);
       const { clientId, siteId, type, date, start, assignment } = fields;
@@ -326,7 +337,7 @@
       const priority = priorities[fields.priority] ? fields.priority : 'normal';
       const duration = num(fields.duration || state.settings.durations[type], 'czas trwania', 0.25, 24);
       const equipmentId = state.equipment.some((e) => e.id === fields.equipmentId && e.clientId === clientId) ? fields.equipmentId : '';
-      const info = { title, description, phone, clientId, siteId, type, date, start, assignment, priority, duration, equipmentId };
+      const info = { title, description, phone, clientId, siteId, type, date, start, assignment, priority, duration, equipmentId, ...(fields.pricing ? actions.priceFields(fields) : {}) };
       if (!id) {
         const order = { ...info, id: uid(), number: state.nextNumber++, status: assignment ? 'assigned' : 'new', createdAt: time(), assignedAt: null, completedAt: null, approvedAt: null, wasReturned: false, log: [], photos, comments: [], history: [], report: null };
         markAssigned(order, assignment);

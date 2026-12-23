@@ -938,7 +938,7 @@ dialog.camera[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .report-facts { display: grid; gap: 0; margin: 0; }
 .report-facts div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid #10394a; }
 .report-facts div:first-child { border-top: 0; }
-.report-facts dt { color: #9bc9d4; } .report-facts dd { margin: 0; text-align: right; font-weight: 650; overflow-wrap: anywhere; }
+.report-facts dt { color: #9bc9d4; flex: none; } .report-facts dd { margin: 0; text-align: right; font-weight: 650; overflow-wrap: anywhere; }
 .crew-ui #content .btn { min-height: 52px; font-size: 1rem; }
 .crew-ui .job-actions .btn { flex: 1 1 40%; justify-content: center; }
 .crew-ui .job-actions .primary { flex-basis: 100%; margin: 0; min-height: 56px; }
@@ -951,3 +951,12 @@ dialog.camera[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 }
 .report-search { padding: 11px 15px; }
 .more-found { display: flex; justify-content: center; padding: 12px 15px 15px; }
+.price-box { display: grid; gap: 0; margin: 0 0 10px; }
+.price-box div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.price-box dt { color: #9bc9d4; } .price-box dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.price-box .gross { border-top: 1px solid #1d6b7f; font-size: 1.12rem; } .price-box .gross dd { font-weight: 800; }
+.price-details { margin-top: 10px; border-top: 1px solid #10394a; padding-top: 10px; }
+.price-details summary { cursor: pointer; font-weight: 650; min-height: 32px; }
+.price-details .small { margin-top: 10px; }
+.price-amount { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 9px; }
+.price-amount[hidden], .price-auto[hidden] { display: none; }
