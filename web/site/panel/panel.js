@@ -19,7 +19,7 @@
   const day = (v) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(v));
   const avatar = (name, tone = 'blue') => `<span class="avatar ${tone}">${esc(String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase())}</span>`;
   const button = (label, act, ico = '', cls = '', attrs = '') => `<button type="button" class="btn ${cls}" data-act="${act}" aria-label="${esc(label)}" ${attrs}>${ico ? icon(ico) : ''}<span>${label}</span></button>`;
-  const field = (label, name, type = 'text', value = '', attrs = '') => `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
+  const field = (label, name, type = 'text', value = '', attrs = '') => { const html = `<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`; return `<label class="field"><span>${label}</span>${type === 'password' ? OstavCloud.passwordBox(html) : html}</label>`; };
   const panel = (title, body, extra = '') => `<section class="panel"><div class="panel-head"><div><h2>${title}</h2></div>${extra}</div>${body}</section>`;
   const empty = (text) => `<div class="empty">${icon('building', 27)}<p>${text}</p></div>`;
   const meter = (pct) => `<span class="meter ${pct > 95 ? 'over' : pct > 80 ? 'high' : ''}"><i style="width:${Math.min(100, pct)}%"></i></span>`;

@@ -516,7 +516,7 @@
     menu = false;
     const logo = `<div class="auth-logo"><img src="icon-192.png" alt="" onerror="this.remove()"><b>Ostav<span>Desk</span></b></div>`;
     const err = info.error ? `<p class="form-error" role="alert">${esc(info.error)}</p>` : '<p class="form-error" role="alert" hidden></p>';
-    const f = (label, name, type = 'text', extra = '') => `<label class="field"><span>${label}</span><input name="${name}" type="${type}" ${extra}></label>`;
+    const f = (label, name, type = 'text', extra = '') => `<label class="field"><span>${label}</span>${type === 'password' ? Cloud.passwordBox(`<input name="${name}" type="password" ${extra}>`) : `<input name="${name}" type="${type}" ${extra}>`}</label>`;
     let body = '';
     if (mode === 'login') {
       if (info.who) loginWho = info.who;
@@ -1024,7 +1024,7 @@
   }
 
   const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
-  const input = (name, value = '', type = 'text', attrs = '') => `<input type="${type}" name="${name}" value="${esc(value)}" ${attrs}>`;
+  const input = (name, value = '', type = 'text', attrs = '') => { const html = `<input type="${type}" name="${name}" value="${esc(value)}" ${attrs}>`; return type === 'password' ? Cloud.passwordBox(html) : html; };
   const area = (name, value = '', attrs = '') => `<textarea rows="4" name="${name}" ${attrs}>${esc(value)}</textarea>`;
   // Photo field: camera or gallery. Chosen photos wait in `shots` until the form is saved.
   const MAX_PHOTOS = 6;

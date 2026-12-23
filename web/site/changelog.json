@@ -1,6 +1,5 @@
 {
   "notes": [
-    "Cena zlecenia jest opcjonalna: bez ceny, wpisana kwota albo wyliczona ze stawek.",
-    "Raport pokazuje cenę oraz osobne pole z podpisem klienta."
+    "Przycisk „Pokaż hasło” przy logowaniu i zmianie hasła."
   ]
 }
