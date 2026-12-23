@@ -1,6 +1,6 @@
 {
   "notes": [
-    "Zlecenia pokazują tylko prace do zrobienia i w trakcie.",
-    "Wykonane prace są w Raportach, z wyszukiwarką."
+    "Podpis klienta oraz jego imię są opcjonalne.",
+    "Raport pokazuje „Bez podpisu”, gdy klient nie podpisał."
   ]
 }
