@@ -1,8 +1,7 @@
 {
   "notes": [
-    "Adres klienta: wpisz kod pocztowy, a program podpowie miejscowość.",
-    "Telefon, e-mail i nazwa obiektu klienta są opcjonalne.",
-    "Dane klienta i adres obiektu można poprawić po zapisaniu.",
-    "Nowi klienci pojawiają się na mapie w swojej miejscowości."
+    "Wykonawcę wybierzesz jednym przyciskiem na liście zleceń i w zleceniu.",
+    "Zlecenie otwiera się po kliknięciu w cały wiersz.",
+    "Przy wyborze widać, ile zleceń ekipa lub pracownik ma tego dnia."
   ]
 }
