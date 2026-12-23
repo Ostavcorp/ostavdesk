@@ -89,6 +89,7 @@
   let month = selection.slice(0, 7);
   let filters = {};
   let reportsTab = 'review';
+  let mineTab = 'todo', mineLimit = 20;
   let boardStart = monday(today());
   let boardMode = 'week';
   let boardDay = today();
@@ -136,7 +137,7 @@
   }
   function route() {
     const [page, encoded] = location.hash.slice(1).split('/');
-    const visible = staff() ? ['mine', 'calendar', 'reports', 'order', 'protocol', 'share'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager') && (key !== 'admin' || (cloud() && ['admin', 'manager'].includes(user.role)))), 'order', 'client', 'crew', 'person'];
+    const visible = staff() ? ['mine', 'calendar', 'reports', 'report', 'order', 'protocol', 'share'] : [...Object.keys(labels).filter((key) => key !== 'mine' && (key !== 'settings' || role === 'manager') && (key !== 'admin' || (cloud() && ['admin', 'manager'].includes(user.role)))), 'order', 'report', 'client', 'crew', 'person'];
     let id = '';
     try { id = decodeURIComponent(encoded ?? ''); } catch { /* An invalid URL produces an empty detail page. */ }
     return { page: visible.includes(page) ? page : (staff() ? 'mine' : 'dashboard'), id };
@@ -153,11 +154,11 @@
     images.forEach((url) => URL.revokeObjectURL(url));
     images = [];
     const { page, id } = route();
-    const active = { order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
+    const active = { report: 'reports', order: staff() ? 'mine' : 'orders', protocol: staff() ? 'mine' : 'orders', client: 'clients', crew: 'team', person: 'team' }[page] ?? page;
     const groups = staff() ? [['Praca', ['mine', 'calendar', 'reports']], ['Więcej', ['share']]] : [['Praca', ['dashboard', 'board', 'map', 'orders', 'calendar', 'reports']], ['Zasoby', ['clients', 'equipment', 'stock', 'team']], ['Firma', [...(role === 'manager' ? ['analytics', 'settings'] : ['analytics']), ...(cloud() && ['admin', 'manager'].includes(user.role) ? ['admin'] : []), 'share']]];
     const name = cloud() ? user.name : staff() ? personFor(state, employee).name : (role === 'office' ? 'Biuro' : 'Ewa Sowa');
-    const views = { admin: adminView, share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
-    app.innerHTML = `<div class="shell ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
+    const views = { admin: adminView, report: reportView, share: shareView, dashboard, board, map: mapView, equipment: equipmentView, stock: stockView, analytics, settings: settingsView, protocol: protocolView, orders, calendar, reports, clients, team, mine, order: orderDetails, client: clientDetails, crew: (key) => teamDetails(key, true), person: (key) => teamDetails(key, false) };
+    app.innerHTML = `<div class="shell ${staff() ? 'crew-ui' : ''} ${menu ? 'menu-open' : ''} ${tourStep >= 0 ? 'touring' : ''}">
       <aside class="sidebar" id="sidebar"><a href="${routeLink(staff() ? 'mine' : 'dashboard')}" class="brand"><span class="brand-mark"><svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="90" y1="80" x2="430" y2="440" gradientUnits="userSpaceOnUse"><stop stop-color="#00e5ff"/><stop offset=".45" stop-color="#00ffdc"/><stop offset=".75" stop-color="#49ff91"/><stop offset="1" stop-color="#b6ff4d"/></linearGradient><linearGradient id="lc" x1="170" y1="200" x2="360" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd166"/><stop offset="1" stop-color="#ff9f43"/></linearGradient></defs><path d="M371 141A164 164 0 1 0 420 256" fill="none" stroke="url(#lg)" stroke-width="58" stroke-linecap="round"/><path d="M178 262l56 56 112-124" fill="none" stroke="url(#lc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="166" r="38" fill="#b6ff4d"/></svg></span><strong>Ostav<span>Desk</span></strong></a>
       <div class="workspace"><span class="work-icon">${icon('brief', 17)}</span><span><b>${esc(cloud() ? user.company.name : 'OstavDesk')}</b><small>${cloud() ? esc(user.name) : 'Wersja demo'}</small></span></div>
       <nav aria-label="Menu główne">${groups.map(([title, keys]) => `<div class="nav-title">${title}</div>${keys.map((key) => navItem(key, active)).join('')}`).join('')}</nav>
@@ -181,11 +182,11 @@
   const panel = (title, body, extra = '', subtitle = '') => `<section class="panel"><div class="panel-head"><div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div>${extra}</div>${body}</section>`;
   const newOrder = () => button('Nowe zlecenie', 'new-order', 'plus', 'primary');
 
-  function orderTable(list, compact = false) {
+  function orderTable(list, compact = false, page = 'order') {
     if (!list.length) return empty('Brak zleceń do wyświetlenia.');
     return `<table class="order-table ${compact ? 'compact' : ''}"><thead><tr><th>Zlecenie</th><th>${compact ? 'Termin' : 'Klient / obiekt'}</th>${compact ? '' : '<th>Termin</th>'}<th>Wykonawca</th><th>Priorytet / SLA</th><th>Status</th></tr></thead><tbody>${list.map((o) => {
       const owner = assigneeFor(state, o.assignment);
-      return `<tr data-href="${routeLink('order', o.id)}"><td><a class="order-title" href="${routeLink('order', o.id)}">${esc(o.title)}</a><div class="order-meta"><span>${code(o)}</span>${typeTag(o.type)}</div></td>
+      return `<tr data-href="${routeLink(page, o.id)}"><td><a class="order-title" href="${routeLink(page, o.id)}">${esc(o.title)}</a><div class="order-meta"><span>${code(o)}</span>${typeTag(o.type)}</div></td>
         ${compact ? '' : `<td data-label="Klient"><b>${esc(clientFor(state, o)?.name)}</b><small>${esc(siteFor(state, o)?.name)}</small></td>`}
         <td data-label="Termin"><b>${o.date === today() ? 'Dzisiaj' : shortDate(o.date)}</b><small>${esc(o.start)}</small></td>
         <td class="assignee-cell" data-label="Wykonawca">${owner ? `<span class="assignee">${avatar(owner.name, owner.color ?? 'purple')}<span>${esc(owner.name)}</span></span>` : canManage() && ['new', 'assigned', 'moved'].includes(o.status) ? button('Wybierz', 'assign', 'team', 'pick', `data-key="${esc(o.id)}" aria-label="Wybierz wykonawcę: ${esc(o.title)}"`) : '<span class="muted">Bez przydziału</span>'}</td>
@@ -270,9 +271,18 @@
     }).join('')}</div>`;
   }
   function mine() {
-    const current = viewOrders().filter((o) => o.status !== 'closed').sort(byTime);
-    const completed = viewOrders().filter((o) => o.status === 'closed').sort((a,b) => byTime(b,a));
-    return `${heading('Moje zlecenia', 'Sprawdź adres, skontaktuj się z klientem i uzupełnij raport.', `<label class="person-picker"><span>Pracownik demo</span>${select('employee', 'Pracownik demonstracyjny', state.people.map((p) => option(p.id, p.name, employee)).join(''))}</label>`)}<h2 class="section-title">Otwarte zlecenia <small>${current.length}</small></h2>${orderCards(current)}${completed.length ? `<h2 class="section-title">Zakończone</h2>${orderCards(completed)}` : ''}`;
+    const groups = {
+      todo: ['Do zrobienia', (o) => ['assigned', 'moved', 'active', 'returned'].includes(o.status)],
+      review: ['Wysłane', (o) => o.status === 'review'],
+      closed: ['Zakończone', (o) => o.status === 'closed'],
+    };
+    const all = viewOrders(), list = all.filter(groups[mineTab][1]).sort(mineTab === 'todo' ? byTime : (a, b) => byTime(b, a));
+    const first = (o) => ({ returned: 0, active: 1 }[o.status] ?? 2);
+    if (mineTab === 'todo') list.sort((a, b) => first(a) - first(b));
+    const none = { todo: 'Wszystko zrobione. Nowe zlecenia pojawią się tutaj.', review: 'Żaden raport nie czeka na sprawdzenie.', closed: 'Nie masz jeszcze zakończonych zleceń.' }[mineTab];
+    return `${heading('Moje zlecenia', '', cloud() ? '' : `<label class="person-picker"><span>Pracownik demo</span>${select('employee', 'Pracownik demonstracyjny', state.people.map((p) => option(p.id, p.name, employee)).join(''))}</label>`)}
+      <div class="big-tabs" role="group" aria-label="Pokaż zlecenia">${Object.entries(groups).map(([key, [title, match]]) => `<button type="button" data-act="mine-tab" data-key="${key}" class="${key === mineTab ? 'selected' : ''}" aria-pressed="${key === mineTab}"><b>${all.filter(match).length}</b><span>${title}</span></button>`).join('')}</div>
+      ${list.length ? orderCards(list.slice(0, mineLimit)) : empty(none, 'check')}${list.length > mineLimit ? `<div class="more">${button('Pokaż więcej', 'mine-more', 'down')}</div>` : ''}`;
   }
 
   function reports() {
@@ -281,7 +291,7 @@
     const matches = (o, key) => key === 'draft' ? o.status === 'active' : o.status === key;
     const list = all.filter((o) => matches(o, reportsTab));
     return `${heading('Raporty', 'Sprawdzaj wykonane prace i śledź status weryfikacji.')}<section class="panel">
-      <div class="tabs" aria-label="Stan raportu">${Object.entries(tabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === reportsTab ? 'selected' : ''}" type="button" aria-pressed="${key === reportsTab}">${title} <small>${all.filter((o) => matches(o, key)).length}</small></button>`).join('')}</div>${list.length ? orderTable(list) : empty('Brak raportów w tej kategorii.', 'reports')}</section>`;
+      <div class="tabs" aria-label="Stan raportu">${Object.entries(tabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === reportsTab ? 'selected' : ''}" type="button" aria-pressed="${key === reportsTab}">${title} <small>${all.filter((o) => matches(o, key)).length}</small></button>`).join('')}</div>${list.length ? orderTable(list, false, 'report') : empty('Brak raportów w tej kategorii.', 'reports')}</section>`;
   }
 
   function calendar() {
@@ -339,6 +349,32 @@
     }).join('')}</div>`;
   }
 
+  function reportBody(o) {
+    const report = o.report;
+    return `<div class="panel-body report-detail">
+      ${report.decision ? `<div class="callout ${o.status === 'returned' ? 'rose' : 'teal'}">${icon(o.status === 'returned' ? 'alert' : 'check', 19)}<div><b>${o.status === 'returned' ? 'Powód zwrotu' : 'Uwagi kierownika'}</b><p>${esc(report.decision)}</p></div></div>` : ''}
+      <div class="photo-pair"><div><h3>Przed pracą</h3>${gallery(report.before)}</div><div><h3>Po pracy</h3>${gallery(report.after)}</div></div>
+      ${o.photos.length ? `<h3>Inne zdjęcia ze zlecenia</h3>${gallery(o.photos)}` : ''}
+      <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p>
+      ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
+      <h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
+      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${esc(report.signature.name)} · ${stamp(report.signature.at)}</span></div>` : ''}
+      ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`;
+  }
+  function reportView(id) {
+    const o = viewOrders().find((item) => item.id === id);
+    if (!o?.report) return empty('To zlecenie nie ma jeszcze raportu.', 'reports');
+    const r = o.report, key = `data-key="${esc(id)}"`, site = siteFor(state, o), tools = [];
+    if (canReview() && o.status === 'review') tools.push(button('Zwróć do poprawy', 'return-report', 'note', '', key), button('Zaakceptuj raport', 'approve-report', 'check', 'primary', key));
+    if (staff() && ['active', 'returned'].includes(o.status)) tools.push(button('Uzupełnij raport', 'edit-report', 'reports', 'primary', key));
+    if (r.submittedAt) tools.push(`<a class="btn" href="${routeLink('protocol', o.id)}">${icon('print', 17)}<span>Protokół odbioru</span></a>`);
+    tools.push(`<a class="btn" href="${routeLink('order', o.id)}">${icon('orders', 17)}<span>Otwórz zlecenie</span></a>`);
+    const facts = [['Klient', clientFor(state, o)?.name], ['Adres', site?.address], ['Wykonawca', assigneeFor(state, o.assignment)?.name ?? '—'], ['Czas pracy', `${nf(r.hours, 2)} h`], ['Dojazd', `${nf(r.km ?? 0)} km`], ...(r.materials ?? []).map((m) => { const it = state.items.find((x) => x.id === m.itemId); return [it?.name ?? 'Materiał', `${nf(m.qty, 2)} ${it?.unit ?? ''}`]; })];
+    return `<div class="back">${actionLink('Wszystkie raporty', 'reports')}</div>
+      <div class="detail-label">${code(o)} ${typeTag(o.type)} ${badge(o.status)}</div>${heading(`Raport: ${esc(o.title)}`, '', tools.join(''))}
+      <div class="details-grid"><div class="stack">${panel('Zdjęcia i opis', reportBody(o))}</div><div class="stack">${panel('Podsumowanie', `<dl class="panel-body report-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`)}${o.comments.length ? panel('Komentarze', `<div class="panel-body comment-list">${o.comments.map((item) => `<article><div><b>${esc(item.by)}</b><small>${stamp(item.at)}</small></div><p class="preserve">${esc(item.text)}</p></article>`).join('')}</div>`) : ''}</div></div>`;
+  }
+
   function orderDetails(id) {
     const o = viewOrders().find((item) => item.id === id);
     if (!o) return empty('Nie znaleziono zlecenia lub nie jest ono przydzielone temu pracownikowi.');
@@ -356,13 +392,7 @@
     if (canReview() && o.status === 'review') controls.push(button('Zwróć do poprawy','return-report','note','',key), button('Zaakceptuj raport','approve-report','check','primary',key));
     if (o.report?.submittedAt) controls.push(`<a class="btn" href="${routeLink('protocol', o.id)}">${icon('print', 17)}<span>Protokół odbioru</span></a>`);
     const report = o.report;
-    const reportPanel = report ? panel('Raport z wykonania', `<div class="panel-body report-detail">
-      ${report.decision ? `<div class="callout ${o.status === 'returned' ? 'rose' : 'teal'}">${icon(o.status === 'returned' ? 'alert' : 'check', 19)}<div><b>${o.status === 'returned' ? 'Powód zwrotu' : 'Uwagi kierownika'}</b><p>${esc(report.decision)}</p></div></div>` : ''}
-      <h3>Wykonane prace</h3><p class="preserve">${esc(report.work || 'Brak opisu.')}</p><h3>Etapy prac</h3><ul class="checks">${checklists[o.type].map((check) => `<li>${report.checks.includes(check) ? `<span class="check-icon">${icon('check', 15)}</span>` : '<span class="check-icon unchecked"></span>'}${esc(check)}</li>`).join('')}</ul>
-      ${report.notes ? `<h3>Uwagi i problemy</h3><p class="preserve">${esc(report.notes)}</p>` : ''}
-      <div class="photo-pair"><div><h3>Przed pracą</h3>${gallery(report.before)}</div><div><h3>Po pracy</h3>${gallery(report.after)}</div></div>
-      ${report.signature ? `<h3>Podpis klienta</h3><div class="signature-view"><img src="${esc(report.signature.image)}" alt="Podpis klienta"><span>${esc(report.signature.name)} · ${stamp(report.signature.at)}</span></div>` : ''}
-      ${report.submittedAt ? `<p class="muted">Wysłano: ${stamp(report.submittedAt)}</p>` : ''}</div>`) : '';
+    const reportPanel = report ? panel('Raport z wykonania', reportBody(o), `<a class="btn" href="${routeLink('report', o.id)}">${icon('reports', 17)}<span>Otwórz raport</span></a>`) : '';
     return `<div class="back">${actionLink(staff() ? 'Moje zlecenia' : 'Wszystkie zlecenia', staff() ? 'mine' : 'orders')}</div>
       <div class="detail-label">${code(o)} ${typeTag(o.type)} ${prioTag(o.priority)} ${badge(o.status)} ${slaChip(o)}</div>${heading(esc(o.title), '', controls.join(''))}
       <div class="details-grid"><div class="stack">${panel('Zakres prac', `<div class="panel-body"><p class="preserve">${esc(o.description)}</p></div>`)}${reportPanel}
@@ -1252,6 +1282,8 @@
       location.hash = '#orders';
     },
     'clear-filters'() { filters = {}; render(); document.querySelector('[name=q]')?.focus(); },
+    'mine-tab'(el) { mineTab = el.dataset.key; mineLimit = 20; render(); document.querySelector('.big-tabs .selected')?.focus(); },
+    'mine-more'() { mineLimit += 20; render(); },
     'reports-tab'(el) { reportsTab = el.dataset.key; render(); document.querySelector('.tabs .selected')?.focus(); },
     'calendar-day'(el) { selection = el.dataset.key; month = selection.slice(0, 7); render(); document.querySelector('.day.selected')?.focus(); },
     'calendar-today'() { selection = today(); month = selection.slice(0, 7); render(); document.querySelector('.day.selected')?.focus(); },
