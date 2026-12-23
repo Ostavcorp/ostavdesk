@@ -966,3 +966,36 @@ dialog.camera[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .pass-eye:hover, .pass-eye[aria-pressed=true] { color: #b6ff4d; }
 .pass-eye:focus-visible { outline: 2px solid #00e5ff; outline-offset: -3px; }
 .pass-box input::-ms-reveal { display: none; }
+.steps { display: grid; gap: 7px; }
+.steps .checkbox { min-height: 48px; padding: 6px 12px; gap: 12px; border: 1px solid #145a70; border-radius: 10px; background: #08222f; font-size: .95rem; cursor: pointer; }
+.steps .checkbox input { flex: none; width: 24px; height: 24px; accent-color: #49ff91; }
+.steps .checkbox:has(input:checked) { border-color: #49ff91; background: #0b4f45; }
+.step-off { width: 19px; text-align: center; color: #6f97a6; }
+.sign-start { min-height: 58px; font-size: 1rem; }
+.btn.wide.sign-start { width: 100%; justify-content: center; border-style: dashed; border-color: #00e5ff; }
+.sign-done { display: grid; gap: 9px; }
+.sign-done img { max-width: 100%; max-height: 120px; justify-self: start; padding: 6px; border-radius: 9px; background: #f4fbff; }
+.sign-done > span { display: flex; align-items: center; gap: 6px; color: #b6ff4d; font-weight: 650; }
+.report-more { margin: 4px 0; border: 1px solid #145a70; border-radius: 11px; padding: 0 12px; }
+.report-more summary { min-height: 50px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+.report-more summary::after { content: "+"; margin-left: auto; font-size: 1.4rem; color: #00e5ff; }
+.report-more[open] summary::after { content: "–"; }
+.report-more[open] { padding-bottom: 12px; }
+dialog.sign-pad { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; background: #020b16; }
+dialog.sign-pad[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.sign-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 1.1rem; }
+.sign-area { position: relative; margin: 0 12px; min-height: 0; border-radius: 12px; background: #f4fbff; overflow: hidden; }
+.sign-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.sign-hint { position: absolute; inset: 0; display: grid; place-items: center; color: #7b97a3; pointer-events: none; }
+.has-ink .sign-hint { display: none; }
+.sign-foot { display: flex; flex-wrap: wrap; gap: 9px; padding: 12px; }
+.sign-foot input { flex: 1 1 100%; min-height: 48px; padding: 8px 12px; border: 1px solid #145a70; border-radius: 9px; background: #04131d; color: var(--ink); font: inherit; }
+.sign-foot .btn { flex: 1; min-height: 54px; justify-content: center; }
+@media (min-width: 761px) { .sign-foot input { flex-basis: 40%; } .sign-area { max-height: 420px; } }
+@media (max-width: 760px) {
+  dialog.report-form { width: 100vw; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .report-form form { max-height: none; height: 100%; }
+  .report-form .modal-body { flex: 1; min-height: 0; }
+  .report-form footer .btn { flex: 1; min-height: 54px; justify-content: center; }
+  .report-form footer [data-act=close] { display: none; }
+}
