@@ -1,7 +1,7 @@
 {
   "notes": [
-    "Klienci w wierszach: nazwa, adres, telefon i ostatnie zlecenie, z wyszukiwarką.",
-    "Sortowanie na wszystkich listach: po nazwie, nazwisku, adresie, dacie i nie tylko.",
-    "Na komputerze można sortować kliknięciem w nagłówek kolumny."
+    "Raporty: filtr dat od–do i wykonawcy, szukanie po imieniu, nazwisku i adresie.",
+    "Szukanie działa także bez polskich znaków, np. „swidnicka”.",
+    "Klienci w wierszach i sortowanie na wszystkich listach."
   ]
 }

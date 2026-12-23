@@ -88,7 +88,7 @@
   let selection = today();
   let month = selection.slice(0, 7);
   let filters = {};
-  let reportsTab = '', reportsQuery = '', clientsQuery = '';
+  let reportsTab = '', reportsQuery = '', clientsQuery = '', reportFilter = {};
   let mineTab = 'todo', mineLimit = 20;
   let boardStart = monday(today());
   let boardMode = 'week';
@@ -317,13 +317,15 @@
   // Orders still to do or in progress. Submitted and accepted ones live in „Raporty”.
   const isOpen = (o) => !['review', 'closed'].includes(o.status);
   const openStatuses = Object.fromEntries(Object.entries(statuses).filter(([key]) => isOpen({ status: key })));
-  const orderWords = (o) => [code(o), o.title, clientFor(state, o)?.name, siteFor(state, o)?.name, siteFor(state, o)?.address].join(' ').toLocaleLowerCase('pl');
+  const orderWords = (o) => [code(o), o.title, clientFor(state, o)?.name, siteFor(state, o)?.name, siteFor(state, o)?.address, o.phone, assigneeFor(state, o.assignment)?.name, ...(o.assignment?.startsWith('team:') ? state.people.filter((p) => p.teamId === o.assignment.slice(5)).map((p) => p.name) : [])].join(' ');
+  // Every typed word must be found; Polish letters and case do not matter.
+  const matches = (o, query) => { const words = plain(query).split(/\s+/).filter(Boolean); if (!words.length) return true; const text = plain(orderWords(o)); return words.every((w) => text.includes(w)); };
+  const byAssignee = (o, assignee) => !assignee || assignee === o.assignment || (assignee.startsWith('person:') && assignedTo(state, o, assignee.slice(7)));
   function orderResults() {
-    const q = (filters.q ?? '').trim().toLocaleLowerCase('pl');
-    const assignee = filters.assignee ?? '';
-    const found = state.orders.filter((o) => (!q || orderWords(o).includes(q)) && (!filters.type || filters.type === o.type)
+    const q = (filters.q ?? '').trim();
+    const found = state.orders.filter((o) => matches(o, q) && (!filters.type || filters.type === o.type)
         && (!filters.date || filters.date === o.date) && (!filters.priority || filters.priority === o.priority)
-        && (!assignee || assignee === o.assignment || (assignee.startsWith('person:') && assignedTo(state, o, assignee.slice(7)))));
+        && byAssignee(o, filters.assignee));
     const list = sorted(found.filter((o) => isOpen(o) && (!filters.status || filters.status === o.status)), 'orders');
     const done = q ? found.filter((o) => !isOpen(o)).length : 0;
     const shown = list.slice(0, 80);
@@ -362,17 +364,21 @@
   const reportTabs = { review: 'Do weryfikacji', returned: 'Do poprawy', closed: 'Zaakceptowane', draft: 'Szkice' };
   const inTab = (o, key) => Boolean(o.report) && (key === 'draft' ? o.status === 'active' : o.status === key);
   const currentTab = () => reportsTab || (viewOrders().some((o) => inTab(o, 'review')) ? 'review' : 'closed');
+  const reportFiltered = () => Boolean(reportsQuery.trim() || reportFilter.from || reportFilter.to || reportFilter.assignee);
+  const reportFound = () => viewOrders().filter((o) => o.report && matches(o, reportsQuery) && (!reportFilter.from || o.date >= reportFilter.from) && (!reportFilter.to || o.date <= reportFilter.to) && byAssignee(o, reportFilter.assignee));
   function reportResults() {
-    const tab = currentTab(), q = reportsQuery.trim().toLocaleLowerCase('pl');
-    const list = sorted(viewOrders().filter((o) => inTab(o, tab) && (!q || orderWords(o).includes(q))), 'reports');
+    const tab = currentTab();
+    const list = sorted(reportFound().filter((o) => inTab(o, tab)), 'reports');
     const shown = list.slice(0, 80);
-    return `${list.length > shown.length ? `<div class="results-count">Raporty: ${list.length} · pokazano pierwsze ${shown.length}, użyj wyszukiwania</div>` : ''}${list.length ? orderTable(shown, false, 'report', 'reports') : empty(q ? 'Nic nie znaleziono w tej kategorii.' : 'Brak raportów w tej kategorii.', 'reports')}`;
+    return `${list.length > shown.length ? `<div class="results-count">Raporty: ${list.length} · pokazano pierwsze ${shown.length}, użyj wyszukiwania</div>` : ''}${list.length ? orderTable(shown, false, 'report', 'reports') : empty(reportFiltered() ? 'Nic nie znaleziono w tej kategorii.' : 'Brak raportów w tej kategorii.', 'reports')}`;
   }
   function reports() {
-    const all = viewOrders(), tab = currentTab();
+    const all = reportFound(), tab = currentTab();
     return `${heading('Raporty', 'Wykonane prace: do sprawdzenia, do poprawy i zaakceptowane.')}<section class="panel">
-      <div class="tabs" role="group" aria-label="Stan raportu">${Object.entries(reportTabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === tab ? 'selected' : ''}" type="button" aria-pressed="${key === tab}">${title} <small>${all.filter((o) => inTab(o, key)).length}</small></button>`).join('')}</div>
-      <div class="report-search"><label class="search-field">${icon('search', 19)}<input id="report-q" type="search" placeholder="Szukaj raportów, klientów lub adresów" aria-label="Szukaj raportów" value="${esc(reportsQuery)}"></label></div>${sortBar('reports')}<div id="report-results" aria-live="polite">${reportResults()}</div></section>`;
+      <div class="tabs" role="group" aria-label="Stan raportu">${Object.entries(reportTabs).map(([key, title]) => `<button data-act="reports-tab" data-key="${key}" class="${key === tab ? 'selected' : ''}" type="button" aria-pressed="${key === tab}">${title} <small data-count="${key}">${all.filter((o) => inTab(o, key)).length}</small></button>`).join('')}</div>
+      <form class="filters" id="report-filters" role="search"><label class="search-field">${icon('search', 19)}<input name="q" id="report-q" type="search" placeholder="Imię, nazwisko, firma lub adres" aria-label="Szukaj raportów" value="${esc(reportsQuery)}"></label>
+      <label class="date-field"><span>Od</span><input type="date" name="from" value="${esc(reportFilter.from)}"></label><label class="date-field"><span>Do</span><input type="date" name="to" value="${esc(reportFilter.to)}"></label>
+      ${staff() ? '' : select('assignee', 'Wykonawca', assignOptions(reportFilter.assignee).replace('Bez przydziału', 'Wszyscy wykonawcy'))}${button('Wyczyść', 'clear-report-filters')}</form>${sortBar('reports')}<div id="report-results" aria-live="polite">${reportResults()}</div></section>`;
   }
 
   function calendar() {
@@ -1418,9 +1424,10 @@
       else filters.status = el.dataset.key;
       location.hash = '#orders';
     },
-    'find-reports'() { reportsQuery = filters.q ?? ''; reportsTab = 'closed'; if (!viewOrders().some((o) => inTab(o, 'closed') && orderWords(o).includes(reportsQuery.trim().toLocaleLowerCase('pl')))) reportsTab = 'review'; location.hash = '#reports'; },
+    'find-reports'() { reportsQuery = filters.q ?? ''; reportFilter = {}; reportsTab = 'closed'; if (!reportFound().some((o) => inTab(o, 'closed'))) reportsTab = 'review'; location.hash = '#reports'; },
     sort(el) { const { list, key } = el.dataset, [active, dir] = sortOf(list); setSort(list, key, active === key ? -dir : firstDir(list, key)); document.querySelector(`.th-sort[data-list="${list}"][data-key="${key}"]`)?.focus({ preventScroll: true }); },
     'sort-dir'(el) { const { list } = el.dataset, [key, dir] = sortOf(list); setSort(list, key, -dir); document.querySelector(`.sort-dir[data-list="${list}"]`)?.focus({ preventScroll: true }); },
+    'clear-report-filters'() { reportFilter = {}; reportsQuery = ''; render(); document.querySelector('#report-q')?.focus(); },
     'clear-filters'() { filters = {}; render(); document.querySelector('[name=q]')?.focus(); },
     'mine-tab'(el) { mineTab = el.dataset.key; mineLimit = 20; render(); document.querySelector('.big-tabs .selected')?.focus(); },
     'mine-more'() { mineLimit += 20; render(); },
@@ -1605,14 +1612,20 @@
     if (event.target.name === 'zip' && event.target.closest('[data-address]')) { zipTyped(event.target.form); return; }
     if (event.target.name === 'city' && event.target.closest('[data-address]')) { cityTyped(event.target.form); return; }
     if (event.target.id === 'client-q') { clientsQuery = event.target.value; document.querySelector('#client-results').innerHTML = clientResults(); return; }
-    if (event.target.id === 'report-q') { reportsQuery = event.target.value; document.querySelector('#report-results').innerHTML = reportResults(); return; }
+    if (event.target.form?.id === 'report-filters') {
+      ({ q: reportsQuery = '', ...reportFilter } = Object.fromEntries(new FormData(event.target.form)));
+      document.querySelector('#report-results').innerHTML = reportResults();
+      const found = reportFound();
+      document.querySelectorAll('[data-count]').forEach((el) => { el.textContent = found.filter((o) => inTab(o, el.dataset.count)).length; });
+      return;
+    }
     if (event.target.form?.id !== 'filters') return;
     filters = Object.fromEntries(new FormData(event.target.form));
     document.querySelector('#order-results').innerHTML = orderResults();
   });
   document.addEventListener('submit', async (event) => {
     if (event.target.id === 'auth-form') { event.preventDefault(); submitAuth(event.target); return; }
-    if (event.target.id === 'filters') event.preventDefault();
+    if (['filters', 'report-filters'].includes(event.target.id)) event.preventDefault();
     if (event.target.id !== 'settings-form') return;
     event.preventDefault();
     const box = event.target.querySelector('.form-error');
